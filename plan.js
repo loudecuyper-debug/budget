@@ -1,0 +1,240 @@
+// Tab Plan en de panelen om plan, categorieen, doelen en rekeningen aan te passen.
+import { html, useContext, useState } from './vendor/preact-htm.js';
+import * as L from './logic.js';
+import { App } from './context.js';
+import { BAD, CAT_ICONS, CatIcon, Field, Icon, Money, Row, Segments, Sheet, Switch, badAmount, dayName, eur, monthName } from './parts.js';
+
+// De versie van deze maand, of anders de eerstvolgende die nog komt.
+const later = (item, month) => item.versions.filter((v) => v.from > month).sort((a, b) => (a.from < b.from ? -1 : 1))[0] || null;
+const last = (item, month) => L.versionAt(item, month) || later(item, month);
+const active = (S, type, month) => S.plan.filter((x) => x.type === type && last(x, month));
+
+export function PlanView() {
+  const { S, today, open, act } = useContext(App);
+  const month = L.monthOf(today), plan = L.monthPlan(S, month);
+  const value = (x) => eur(L.planAmount(S, x, month));
+  const sub = (x) => {
+    const v = L.versionAt(x, month), name = monthName(month);
+    const next = later(x, month);
+    if (!v) return `${next.to === next.from ? 'Enkel in' : 'Vanaf'} ${monthName(next.from)}, ${eur(next.cents)}`;
+    if (next && next.cents !== v.cents) return `Vanaf ${monthName(next.from)}: ${eur(next.cents)}`;
+    if (x.ex && month in x.ex) return x.ex[month] == null ? `Overgeslagen in ${name}` : `Ander bedrag in ${name}`;
+    if (L.estAt(x, month)) return x.closed && x.closed[month] ? `Echt bedrag van ${name}` : `Schatting van ${eur(v.cents)}`;
+    return v.to === month && v.from === month ? `Enkel in ${name}, dag ${v.day}` : `Dag ${v.day}`;
+  };
+  const group = (type, title, add) => html`<div class="kop"><h3>${title}</h3>${add && html`<button class="link" onClick=${() => open('plan', { type })}>Toevoegen</button>`}</div>
+    ${active(S, type, month).length ? html`<div class="lijst">${active(S, type, month).map((x) => html`<${Row} key=${x.id} title=${x.name} sub=${sub(x)} value=${value(x)} onClick=${() => open('plan', { id: x.id })} />`)}</div>`
+      : html`<div class="leeg">Nog niets ingevuld</div>`}`;
+  const goals = S.goals.filter((g) => !g.archived), accounts = S.accounts.filter((a) => !a.archived), cats = S.cats.filter((c) => !c.archived);
+  const hasDeposit = active(S, 'deposit', month).length > 0;
+  const backupDays = L.daysBetween(S.lastBackup || S.since, today);
+  return html`<header class="top"><h1>Plan</h1>
+      <div class="num groot-num">${eur(plan.free)}</div><small>vrij in ${monthName(month)}${plan.estimated ? ', met geschat loon' : ''}</small></header>
+    <main class="panel">
+      ${group('income', 'Inkomen', true)}
+      ${group('cost', 'Vaste kosten', true)}
+      ${group('deposit', 'Gemeenschappelijke rekening', !hasDeposit)}
+      <div class="kop"><h3>Sparen</h3><button class="link" onClick=${() => open('goal', {})}>Toevoegen</button></div>
+      ${goals.length ? html`<div class="lijst">${goals.map((g) => { const saved = L.goalSaved(S, g.id); return html`<button key=${g.id} class="row" onClick=${() => open('goal', { id: g.id })}><span class="row-main"><b>${g.name}</b><small>${eur(saved)}${g.target > 0 ? ` van ${eur(g.target)}` : ' gespaard'}</small>${g.target > 0 && html`<span class="voort" style="display:block"><i style=${`width:${Math.min(100, saved / g.target * 100)}%`}></i></span>`}</span></button>`; })}</div>` : html`<div class="leeg">Nog geen spaardoel</div>`}
+      <div class="kop"><h3>Categorieën</h3><button class="link" onClick=${() => open('catEdit', {})}>Toevoegen</button></div>
+      <div class="lijst">${cats.map((c) => { const limit = L.limitAt(c, month); return html`<${Row} key=${c.id} title=${c.name} icon=${html`<${CatIcon} cat=${c} size=${20} />`} color=${c.color} sub=${limit == null ? null : `Limiet ${eur(limit)} per maand`} onClick=${() => open('catEdit', { id: c.id })} />`; })}</div>
+      <div class="kop"><h3>Rekeningen</h3><button class="link" onClick=${() => open('account', {})}>Toevoegen</button></div>
+      <div class="lijst">${accounts.map((a) => html`<${Row} key=${a.id} title=${a.name} sub=${a.checks.length ? `Gelijkgezet op ${dayName(a.checks[a.checks.length - 1].date, { day: 'numeric', month: 'long' })}` : 'Saldo nog niet ingevuld'} value=${a.checks.length ? eur(L.balance(S, a.id, today)) : '—'} onClick=${() => open('account', { id: a.id })} />`)}
+        <${Row} title="Vermogen" value=${eur(L.netWorth(S, today))} /></div>
+      ${accounts.length > 1 && html`<button class="link" onClick=${() => open('move', {})}>Geld verplaatsen</button>`}
+      <div class="kop"><h3>App</h3></div>
+      <div class="lijst"><${Row} title="Back-up" sub=${backupDays < 1 ? 'Laatste: vandaag' : `Laatste: ${backupDays} ${backupDays === 1 ? 'dag' : 'dagen'} geleden`} onClick=${() => open('backup', {})} /></div>
+      <div style="margin-top:12px"><${Segments} label="Weergave" options=${[['light', 'Licht'], ['dark', 'Donker'], ['auto', 'Volgt iPhone']]} value=${S.theme} onChange=${(t) => act((s) => { s.theme = t; })} /></div>
+    </main>`;
+}
+
+const TITLES = { income: 'Inkomen', cost: 'Vaste kost', deposit: 'Gemeenschappelijke rekening' };
+export function PlanSheet({ id, type: newType }) {
+  const { S, today, act, close } = useContext(App);
+  const month = L.monthOf(today), next = L.shiftMonth(month, 1);
+  const item = S.plan.find((x) => x.id === id) || (newType === 'deposit' ? S.plan.find((x) => x.type === 'deposit') : undefined), type = item ? item.type : newType;
+  const v = item ? last(item, month) : null, now = item && L.versionAt(item, month), startsNext = !!v && !now;
+  const [name, setName] = useState(item ? item.name : type === 'deposit' ? TITLES.deposit : '');
+  const [cents, setCents] = useState(v ? v.cents : null);
+  const [day, setDay] = useState(String(v ? v.day : 1));
+  const [acc, setAcc] = useState((v && v.acc) || S.defaultAcc);
+  const [est, setEst] = useState(v ? L.estAt(item, v.from) : type === 'deposit');
+  const [from, setFrom] = useState(startsNext ? v.from : month);
+  const [once, setOnce] = useState(!!(v && v.to && v.to === v.from));
+  const ex = item && item.ex && month in item.ex ? item.ex[month] : undefined;
+  const [skip, setSkip] = useState(ex === null);
+  const [other, setOther] = useState(ex == null ? null : ex);
+  const [err, setErr] = useState('');
+  const closed = item && item.closed && item.closed[month];
+
+  // Een andere maand kiezen toont wat daar al gepland staat.
+  const pickFrom = (m) => {
+    const w = item && L.versionAt(item, m);
+    setFrom(m); setErr('');
+    if (w) { setCents(w.cents); setDay(String(w.day)); setAcc(w.acc || S.defaultAcc); setEst(L.estAt(item, m)); setOnce(w.to === w.from); }
+  };
+  const save = () => {
+    if (badAmount()) return setErr(BAD);
+    const d = Number(day);
+    if (!name.trim()) return setErr('Geef een naam.');
+    if (!cents) return setErr('Vul een bedrag in.');
+    if (!(d >= 1 && d <= 31)) return setErr('Kies een dag van 1 tot 31.');
+    const w = item && L.versionAt(item, from);
+    const changed = !w || w.cents !== cents || w.day !== d || w.acc !== acc || L.estAt(item, from) !== est || once !== (w.to === w.from);
+    const ok = act((s) => {
+      let p = item && s.plan.find((x) => x.id === item.id);
+      if (!p) { p = { id: L.uid(), type, name: '', versions: [] }; s.plan.push(p); }
+      p.name = name.trim();
+      if (changed) {
+        if (v && v.to === v.from) p.versions = p.versions.filter((x) => x.from !== v.from);
+        if (startsNext || once) p.versions = p.versions.filter((x) => x.from < from);
+        L.setVersion(p, from, { cents, day: d, acc, est, ...(once ? { to: from } : {}) });
+      }
+      p.ex = { ...p.ex };
+      if (from !== month) return;
+      if (skip) p.ex[month] = null; else if (other != null) p.ex[month] = other; else delete p.ex[month];
+    }, 'Bewaard');
+    if (ok) close();
+  };
+  const stop = () => { if (act((s) => { const p = s.plan.find((x) => x.id === item.id); L.endPlan(p, from); if (from === month && p.ex) delete p.ex[month]; }, 'Gestopt')) close(); };
+  return html`<${Sheet} title=${TITLES[type]} onClose=${close}>
+    ${type !== 'deposit' && html`<${Field} label="Naam"><input value=${name} maxlength="40" autocomplete="off" onInput=${(e) => setName(e.target.value)} /><//>`}
+    <${Money} key=${'b' + from} label=${once ? 'Bedrag' : est ? 'Schatting per maand' : 'Bedrag per maand'} value=${cents} onChange=${setCents} hint=${type === 'deposit' ? 'Dit bedrag is gereserveerd. Elke storting gaat ervan af.' : type === 'income' && est ? 'Neem liever iets te laag dan te hoog.' : null} />
+    ${type === 'income' && html`<${Switch} label="Wisselt per maand" hint="Je noteert zelf wat er binnenkomt." on=${est} onChange=${setEst} />`}
+    <div class="twee">${type !== 'deposit' && html`<${Field} label=${type === 'income' ? 'Komt binnen op dag' : 'Gaat af op dag'}><input inputmode="numeric" value=${day} onInput=${(e) => setDay(e.target.value.replace(/\D/g, '').slice(0, 2))} /><//>`}
+      ${!est && html`<${Field} label="Rekening"><select value=${acc} onChange=${(e) => setAcc(e.target.value)}>${S.accounts.filter((a) => !a.archived || a.id === acc).map((a) => html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}</select><//>`}</div>
+    <${Field} label=${once ? 'In' : 'Geldt vanaf'}><select value=${from} onChange=${(e) => pickFrom(e.target.value)}>${[...new Set([month, next, from])].map((m) => html`<option key=${m} value=${m}>${monthName(m, true)}</option>`)}</select><//>
+    ${type === 'cost' && html`<${Switch} label="Eenmalig" hint="Voor een kost die je ziet aankomen." on=${once} onChange=${setOnce} />`}
+    ${now && from === month && !once && html`<div class="blok"><b>Enkel in ${monthName(month)}</b>
+      <${Switch} label="Overslaan" on=${skip} onChange=${setSkip} />
+      ${!skip && html`<${Money} label="Ander bedrag" value=${other} onChange=${setOther} hint="Leeg = het gewone bedrag" />`}</div>`}
+    ${closed && html`<button class="knop stil" onClick=${() => act((s) => { s.plan.find((x) => x.id === item.id).closed[month] = false; }, 'Schatting telt weer mee')}>Er komt nog iets in ${monthName(month)}</button>`}
+    <div class="fout" role="alert">${err}</div>
+    <button class="knop" onClick=${save}>Bewaar</button>
+    ${v && html`<button class="knop kaal" onClick=${stop}>Stoppen vanaf ${monthName(from)}</button>`}
+  <//>`;
+}
+
+export function GoalSheet({ id }) {
+  const { S, today, act, open, close } = useContext(App);
+  const month = L.monthOf(today), goal = S.goals.find((g) => g.id === id);
+  const plan = goal && S.plan.find((x) => x.type === 'saving' && x.goalId === id), v = plan && L.versionAt(plan, month);
+  const [name, setName] = useState(goal ? goal.name : '');
+  const [target, setTarget] = useState(goal && goal.target ? goal.target : null);
+  const [monthly, setMonthly] = useState(v ? v.cents : null);
+  const [acc, setAcc] = useState(goal ? goal.acc : S.defaultAcc);
+  const [err, setErr] = useState('');
+  const save = () => {
+    if (badAmount()) return setErr(BAD);
+    if (!name.trim()) return setErr('Geef een naam.');
+    const ok = act((s) => {
+      let g = s.goals.find((x) => x.id === id);
+      if (!g) { g = { id: L.uid() }; s.goals.push(g); }
+      Object.assign(g, { name: name.trim(), target: target || 0, acc });
+      let p = s.plan.find((x) => x.type === 'saving' && x.goalId === g.id);
+      if (monthly) {
+        if (!p) { p = { id: L.uid(), type: 'saving', goalId: g.id, name: '', versions: [] }; s.plan.push(p); }
+        p.name = g.name;
+        if (!v || v.cents !== monthly) L.setVersion(p, month, { cents: monthly, day: 1 });
+      } else if (p && v) L.endPlan(p, month);
+    }, 'Bewaard');
+    if (ok) close();
+  };
+  const archive = () => { if (act((s) => { s.goals.find((x) => x.id === id).archived = true; const p = s.plan.find((x) => x.type === 'saving' && x.goalId === id); if (p) L.endPlan(p, month); }, 'Spaardoel verwijderd')) close(); };
+  return html`<${Sheet} title=${goal ? goal.name : 'Spaardoel'} onClose=${close}>
+    ${goal && html`<div class="blok"><div class="num groot-num" style="margin-top:0">${eur(L.goalSaved(S, id))}</div><small>${goal.target ? `gespaard van ${eur(goal.target)}` : 'gespaard'}</small>
+      <button class="knop" style="margin-top:14px" onClick=${() => open('add', { kind: 'save', goalId: id })}>Sparen</button></div>`}
+    <${Field} label="Naam"><input value=${name} maxlength="40" autocomplete="off" onInput=${(e) => setName(e.target.value)} /><//>
+    <${Money} label="Doelbedrag, niet verplicht" value=${target} onChange=${setTarget} />
+    <${Money} label="Per maand opzij, niet verplicht" value=${monthly} onChange=${setMonthly} hint="Dit gaat vanaf dag 1 van je vrije bedrag af." />
+    <${Field} label="Staat op rekening"><select value=${acc} onChange=${(e) => setAcc(e.target.value)}>${S.accounts.filter((a) => !a.archived || a.id === acc).map((a) => html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}</select><//>
+    <div class="fout" role="alert">${err}</div><button class=${'knop' + (goal ? ' stil' : '')} onClick=${save}>Bewaar</button>
+    ${goal && html`<button class="knop kaal" onClick=${archive}>Spaardoel verwijderen</button>`}
+  <//>`;
+}
+
+export function CatEditSheet({ id }) {
+  const { S, today, act, close } = useContext(App);
+  const month = L.monthOf(today), cat = S.cats.find((c) => c.id === id);
+  const [name, setName] = useState(cat ? cat.name : '');
+  const [color, setColor] = useState(cat ? cat.color : L.COLORS[S.cats.length % L.COLORS.length]);
+  const [icon, setIcon] = useState(cat ? (cat.emoji ? 'emoji' : cat.icon) : 'label');
+  const [limit, setLimit] = useState(cat ? L.limitAt(cat, month) : null);
+  const [err, setErr] = useState('');
+  const full = L.limitCount(S, month, id) >= L.MAX_LIMITS;
+  const save = () => {
+    if (badAmount()) return setErr(BAD);
+    if (!name.trim()) return setErr('Geef een naam.');
+    const ok = act((s) => {
+      let c = s.cats.find((x) => x.id === id);
+      if (!c) { c = { id: L.uid(), limits: [] }; s.cats.push(c); }
+      Object.assign(c, { name: name.trim(), color });
+      if (icon !== 'emoji') { c.icon = icon; delete c.emoji; }
+      const l = limit || null;
+      if (l !== L.limitAt(c, month)) L.setLimit(c, month, l);
+    }, 'Bewaard');
+    if (ok) close();
+  };
+  return html`<${Sheet} title=${cat ? 'Categorie' : 'Nieuwe categorie'} onClose=${close}>
+    <${Field} label="Naam"><input value=${name} maxlength="30" autocomplete="off" onInput=${(e) => setName(e.target.value)} /><//>
+    <div class="chips kleuren" role="group" aria-label="Kleur">${L.COLORS.map((c) => html`<button key=${c} class=${'c-' + c} aria-label=${c} aria-pressed=${c === color} onClick=${() => setColor(c)}></button>`)}</div>
+    <div class="chips kleuren icoontjes" role="group" aria-label="Icoon">${cat && cat.emoji && html`<button aria-label="Huidige emoji" aria-pressed=${icon === 'emoji'} onClick=${() => setIcon('emoji')}><span class="emoji">${cat.emoji}</span></button>`}${CAT_ICONS.map((i) => html`<button key=${i} aria-label=${i} aria-pressed=${i === icon} onClick=${() => setIcon(i)}><${Icon} name=${i} /></button>`)}</div>
+    ${full && limit == null ? html`<p class="uitleg" style="margin-bottom:12px">Je hebt al ${L.MAX_LIMITS} limieten. Haal er eerst een weg om hier een limiet te zetten.</p>`
+      : html`<${Money} label="Limiet per maand, niet verplicht" value=${limit} onChange=${setLimit} hint="Leeg = geen limiet. Je weekbedrag blijft de grens." />`}
+    <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>Bewaar</button>
+    ${cat && html`<button class="knop kaal" onClick=${() => { if (act((s) => { s.cats.find((x) => x.id === id).archived = true; }, 'Categorie verwijderd')) close(); }}>Verwijderen uit de lijst</button>`}
+  <//>`;
+}
+
+export function AccountSheet({ id }) {
+  const { S, today, act, close } = useContext(App);
+  const a = S.accounts.find((x) => x.id === id), current = a && a.checks.length ? L.balance(S, id, today) : null;
+  const [name, setName] = useState(a ? a.name : '');
+  const [cents, setCents] = useState(current);
+  const [std, setStd] = useState(a ? S.defaultAcc === id : false);
+  const [err, setErr] = useState('');
+  const inUse = a && (S.defaultAcc === id || S.goals.some((g) => !g.archived && g.acc === id) || S.plan.some((p) => { const v = last(p, L.monthOf(today)); return v && v.acc === id && p.type !== 'saving'; }));
+  const save = () => {
+    if (badAmount()) return setErr(BAD);
+    if (!name.trim()) return setErr('Geef een naam.');
+    const ok = act((s) => {
+      let x = s.accounts.find((y) => y.id === id);
+      if (!x) { x = { id: L.uid(), checks: [] }; s.accounts.push(x); }
+      x.name = name.trim();
+      if (cents != null && cents !== current) x.checks.push({ at: new Date().toISOString(), date: today, cents });
+      if (std) s.defaultAcc = x.id;
+    }, 'Bewaard');
+    if (ok) close();
+  };
+  return html`<${Sheet} title=${a ? a.name : 'Nieuwe rekening'} onClose=${close}>
+    <${Field} label="Naam"><input value=${name} maxlength="30" autocomplete="off" onInput=${(e) => setName(e.target.value)} /><//>
+    <${Money} label="Saldo volgens je bank" value=${cents} allowNeg=${true} onChange=${setCents} hint="Pas dit aan als het niet meer klopt. Je uitgaven veranderen niet." />
+    ${!(a && S.defaultAcc === id) && html`<${Switch} label="Standaardrekening" hint="Nieuwe uitgaven gaan hiervan af." on=${std} onChange=${setStd} />`}
+    <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>Bewaar</button>
+    ${a && (inUse ? html`<p class="uitleg">Deze rekening is in gebruik als standaard, bij een spaardoel of in je plan. Verander dat eerst om ze te verwijderen.</p>`
+      : html`<button class="knop kaal" onClick=${() => { if (act((s) => { s.accounts.find((x) => x.id === id).archived = true; }, 'Rekening verwijderd')) close(); }}>Rekening verwijderen</button>`)}
+  <//>`;
+}
+
+export function MoveSheet({ tx }) {
+  const { S, today, act, close } = useContext(App);
+  const list = S.accounts.filter((a) => !a.archived || (tx && (a.id === tx.acc || a.id === tx.toAcc)));
+  const [from, setFrom] = useState(tx ? tx.acc : S.defaultAcc);
+  const [to, setTo] = useState(tx ? tx.toAcc : (list.find((a) => a.id !== S.defaultAcc) || {}).id);
+  const [cents, setCents] = useState(tx ? tx.cents : null);
+  const [err, setErr] = useState('');
+  const save = () => {
+    if (!cents) return setErr('Vul een bedrag in.');
+    if (from === to) return setErr('Kies twee verschillende rekeningen.');
+    const t = { date: today, created: new Date().toISOString(), ...tx, id: tx ? tx.id : L.uid(), kind: 'move', cents, acc: from, toAcc: to };
+    if (act((s) => { s.tx = s.tx.filter((x) => x.id !== t.id).concat([t]); }, tx ? 'Aangepast' : 'Verplaatst')) close();
+  };
+  const pick = (value, set) => html`<select value=${value} onChange=${(e) => set(e.target.value)}>${list.map((a) => html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}</select>`;
+  return html`<${Sheet} title="Geld verplaatsen" onClose=${close}>
+    <p class="uitleg" style="margin:0 4px 14px">Dit is geen uitgave en verandert je weekbedrag niet. Cash afhalen doe je ook zo, naar een rekening Cash.</p>
+    <div class="twee"><${Field} label="Van">${pick(from, setFrom)}<//><${Field} label="Naar">${pick(to, setTo)}<//></div>
+    <${Money} label="Bedrag" value=${cents} onChange=${setCents} />
+    <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>${tx ? 'Bewaar' : 'Verplaats'}</button>
+    ${tx && html`<button class="knop kaal" onClick=${() => { if (act((s) => { s.tx = s.tx.filter((x) => x.id !== tx.id); }, 'Verwijderd')) close(); }}>Verwijderen</button>`}
+  <//>`;
+}
