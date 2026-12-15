@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="nl-BE" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Budget</title>
+<meta name="theme-color" content="#1F3D33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<link rel="icon" href="icons/icon.png">
+<link rel="apple-touch-icon" href="icons/icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Outfit:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"></div>
+<script>
+// Diagnose: toont fouten op het scherm als de app niet start.
+(function(){
+  function show(msg){
+    var box = document.getElementById('diag');
+    if(!box){ box = document.createElement('pre'); box.id='diag';
+      box.style.cssText='position:fixed;inset:0;margin:0;padding:48px 16px 16px;overflow:auto;background:#fff;color:#900;font:13px/1.4 monospace;white-space:pre-wrap;z-index:9999';
+      document.body.appendChild(box); }
+    box.textContent += msg + '\n\n';
+  }
+  window.addEventListener('error', function(e){ show('FOUT: ' + (e.message||e.error) + ' ' + (e.filename||'') + ':' + (e.lineno||'')); });
+  window.addEventListener('unhandledrejection', function(e){ show('PROMISE: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
+  window.__diagShow = show;
+  setTimeout(function(){
+    var app = document.getElementById('app');
+    if(!app || app.children.length === 0) show('De app is na 5 seconden nog leeg. Modules geladen: ' + (window.__loaded||'nee'));
+  }, 5000);
+})();
+</script>
+<script type="module">
+  try { await import('./main.js'); window.__loaded = 'ja'; }
+  catch (e) { window.__diagShow && window.__diagShow('IMPORT MISLUKT: ' + (e && (e.stack || e.message) || e)); }
+</script>
+</body>
+</html>
