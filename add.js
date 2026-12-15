@@ -94,12 +94,12 @@ export function AddSheet({ tx, kind: startKind, catId: startCat, date: startDate
     ${notes.length > 0 && html`<div class="notes" aria-label="Eerder gebruikt">${notes.map((n) => html`<button key=${n.note} onClick=${() => { setNote(n.note); if (n.catId) setCat(n.catId); }}>${n.note}</button>`)}</div>`}
     ${planned && html`<${Switch} label=${`Dit was alles voor ${monthName(month)}`} hint=${done ? 'De schatting telt dan niet meer mee.' : `De schatting van ${eur(L.plannedAmount(planned, month))} blijft meetellen.`} on=${!!done} onChange=${setDone} />`}
     ${(bigNow || spread || (more && canSpread)) && html`<${Switch} label="Uitsmeren over de rest van de maand" hint="Dan zakt niet alleen het bedrag van deze week." on=${spread} onChange=${setSpread} />`}
+    <${Field} label="Omschrijving"><input value=${note} maxlength="80" autocomplete="off" placeholder="Bv. boek van vriend, café Den Hoek" onInput=${(e) => setNote(e.target.value)} /><//>
     ${more ? html`<div>
-      <${Field} label="Omschrijving"><input value=${note} maxlength="80" autocomplete="off" onInput=${(e) => setNote(e.target.value)} /><//>
       <div class="twee"><${Field} label="Datum"><input type="date" value=${date} max=${today} onInput=${(e) => { setDate(e.target.value); setErr(''); }} /><//>
       <${Field} label=${real === 'in' || real === 'refund' ? 'Naar rekening' : 'Van rekening'}><select value=${acc} onChange=${(e) => setAcc(e.target.value)}>
         ${!acc && html`<option value="">Niet gekoppeld</option>`}${S.accounts.filter((a) => !a.archived || a.id === acc).map((a) => html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}</select><//></div>
-    </div>` : html`<button class="knop kaal" onClick=${() => setMore(true)}>Meer: omschrijving, datum, rekening</button>`}
+    </div>` : html`<button class="knop kaal" onClick=${() => setMore(true)}>Meer: datum, rekening</button>`}
     <div class="vast"><div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>Bewaar</button></div>
     ${tx && html`<button class="knop kaal" onClick=${remove}>Verwijderen</button>`}
   <//>`;
