@@ -1,5 +1,5 @@
 // Verhoog VERSION bij elke publicatie, anders blijft het toestel de oude bestanden gebruiken.
-const VERSION = '1';
+const VERSION = '2';
 const PREFIX = 'budget:' + new URL(self.registration.scope).pathname + ':';
 const CACHE = PREFIX + VERSION, FONTS = 'budget-fonts';
 const CSS = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Outfit:wght@400;500;600;700&display=swap';
@@ -36,8 +36,15 @@ self.addEventListener('fetch', (e) => {
     })());
   } else if (e.request.url.startsWith(self.registration.scope)) {
     e.respondWith((async () => {
+      // Eerst het netwerk, zodat een oude cache nooit een witte pagina blijft tonen.
       const cache = await caches.open(CACHE);
-      return (await cache.match(e.request.mode === 'navigate' ? './' : e.request)) || fetch(e.request);
+      try {
+        const res = await fetch(e.request);
+        if (res.ok) cache.put(e.request.mode === 'navigate' ? './' : e.request, res.clone());
+        return res;
+      } catch (err) {
+        return (await cache.match(e.request.mode === 'navigate' ? './' : e.request)) || Response.error();
+      }
     })());
   }
 });
