@@ -7,8 +7,9 @@ import { BAD, CatIcon, Field, Icon, Money, Segments, Sheet, Switch, badAmount, d
 const KINDS = [['out', 'Uitgave'], ['in', 'Ontvangen'], ['deposit', 'Storting'], ['save', 'Sparen']];
 const DONE = { out: 'Uitgave bewaard', refund: 'Terugbetaling bewaard', in: 'Ontvangst bewaard', deposit: 'Storting bewaard', save: 'Gespaard' };
 
-export const CatChips = ({ S, value, onChange }) => html`<div class="chips" role="group" aria-label="Categorie">
+export const CatChips = ({ S, value, onChange, onNew }) => html`<div class="chips" role="group" aria-label="Categorie">
   ${S.cats.filter((c) => !c.archived || c.id === value).map((c) => html`<button key=${c.id} class=${'chip c-' + c.color} aria-pressed=${c.id === value} onClick=${() => onChange(c.id === value ? null : c.id)}><${CatIcon} cat=${c} size=${19} />${c.name}</button>`)}
+  ${onNew && html`<button class="chip tekst nieuw" onClick=${onNew}>+ Nieuwe</button>`}
 </div>`;
 
 export function AddSheet({ tx, kind: startKind, catId: startCat, date: startDate, goalId: startGoal, planId: startPlan }) {
@@ -87,7 +88,7 @@ export function AddSheet({ tx, kind: startKind, catId: startCat, date: startDate
       ${wages.map((w) => html`<button key=${w.id} class="chip tekst" aria-pressed=${source === w.id} onClick=${() => setSource(w.id)}>${w.name}</button>`)}
       <button class="chip tekst" aria-pressed=${source === 'refund'} onClick=${() => setSource('refund')}>Terugbetaling</button>
       <button class="chip tekst" aria-pressed=${source === 'other'} onClick=${() => setSource('other')}>Iets anders</button></div>`}
-    ${(real === 'out' || real === 'refund') && html`<${CatChips} S=${S} value=${catId} onChange=${setCat} />`}
+    ${(real === 'out' || real === 'refund') && html`<${CatChips} S=${S} value=${catId} onChange=${setCat} onNew=${() => open('catEdit', { onDone: setCat })} />`}
     ${kind === 'save' && (goals.length ? html`<div class="chips" role="group" aria-label="Spaardoel">${goals.map((g) => html`<button key=${g.id} class="chip tekst" aria-pressed=${goalId === g.id} onClick=${() => setGoal(g.id)}>${g.name}</button>`)}</div>`
       : html`<button class="knop stil" onClick=${() => open('goal', {})}>Maak een spaardoel</button>`)}
     <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'wis'].map((k) => html`<button key=${k} onClick=${() => press(k)} aria-label=${k === 'wis' ? 'Wissen' : k === ',' ? 'Komma' : k}>${k === 'wis' ? html`<${Icon} name="wis" size=${26} />` : k}</button>`)}</div>

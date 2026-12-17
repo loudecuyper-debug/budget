@@ -153,7 +153,7 @@ export function GoalSheet({ id }) {
   <//>`;
 }
 
-export function CatEditSheet({ id }) {
+export function CatEditSheet({ id, onDone }) {
   const { S, today, act, close } = useContext(App);
   const month = L.monthOf(today), cat = S.cats.find((c) => c.id === id);
   const [name, setName] = useState(cat ? cat.name : '');
@@ -165,15 +165,16 @@ export function CatEditSheet({ id }) {
   const save = () => {
     if (badAmount()) return setErr(BAD);
     if (!name.trim()) return setErr('Geef een naam.');
+    let made = id;
     const ok = act((s) => {
       let c = s.cats.find((x) => x.id === id);
-      if (!c) { c = { id: L.uid(), limits: [] }; s.cats.push(c); }
+      if (!c) { c = { id: L.uid(), limits: [] }; s.cats.push(c); made = c.id; }
       Object.assign(c, { name: name.trim(), color });
       if (icon !== 'emoji') { c.icon = icon; delete c.emoji; }
       const l = limit || null;
       if (l !== L.limitAt(c, month)) L.setLimit(c, month, l);
     }, 'Bewaard');
-    if (ok) close();
+    if (ok) { close(); if (onDone) onDone(made); }
   };
   return html`<${Sheet} title=${cat ? 'Categorie' : 'Nieuwe categorie'} onClose=${close}>
     <${Field} label="Naam"><input value=${name} maxlength="30" autocomplete="off" onInput=${(e) => setName(e.target.value)} /><//>
