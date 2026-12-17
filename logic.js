@@ -216,7 +216,7 @@ export function balance(S, accId, today) {
   let sum = check.cents;
   for (const t of S.tx) {
     if (t.noBal || t.date > today || t.date < start || (t.date === start && t.created <= check.at)) continue;
-    if (t.acc === accId) sum += t.kind === 'in' || t.kind === 'refund' ? t.cents : -t.cents;
+    if (t.acc === accId) sum += t.kind === 'in' || t.kind === 'refund' || (t.kind === 'loan' && t.flow === 'in') ? t.cents : -t.cents;
     if (t.toAcc === accId && (t.kind === 'move' || t.kind === 'save')) sum += t.cents;
   }
   // Vaste bedragen op hun dag, tenzij ze al als transactie bestaan. De dag van het ijkpunt zit er al in.
@@ -231,7 +231,19 @@ export function balance(S, accId, today) {
   }
   return sum;
 }
-export const netWorth = (S, today) => S.accounts.filter((a) => !a.archived).reduce((s, a) => s + balance(S, a.id, today), 0);
+// ---------- geleend en uitgeleend ----------
+// Uitgeleend: geld gaat eruit (flow 'out'), terugbetaling komt binnen. Geleend: omgekeerd. Telt nooit als uitgave.
+export function loanOpen(S, loan) {
+  const start = loan.dir === 'lent' ? 'out' : 'in';
+  return (S.tx || []).reduce((s, t) => (t.kind === 'loan' && t.loanId === loan.id ? s + (t.flow === start ? t.cents : -t.cents) : s), 0);
+}
+export const loanLabel = (loan, t) => (!loan ? 'Lening' : (loan.dir === 'lent') === (t.flow === 'out') ? (loan.dir === 'lent' ? 'Uitgeleend' : 'Geleend') : 'Terugbetaald');
+export function loanTotals(S) {
+  let get = 0, owe = 0;
+  for (const l of S.loans || []) { const o = Math.max(0, loanOpen(S, l)); if (l.dir === 'lent') get += o; else owe += o; }
+  return { get, owe };
+}
+export const netWorth = (S, today) => { const l = loanTotals(S); return S.accounts.filter((a) => !a.archived).reduce((s, a) => s + balance(S, a.id, today), 0) + l.get - l.owe; };
 export const goalSaved = (S, id) => total(S.tx.filter((t) => t.kind === 'save' && t.goalId === id));
 
 // ---------- bijwerken na een pauze ----------
@@ -278,7 +290,7 @@ export function emptyState(today) {
   const acc = uid();
   return {
     v: VERSION, theme: 'auto', since: today, ready: false,
-    plan: [], goals: [], tx: [],
+    plan: [], goals: [], tx: [], loans: [],
     cats: [['Boodschappen', 'kar', 'groen'], ['Uit eten', 'eten', 'oker'], ['Vrije tijd', 'spel', 'paars'], ['Vervoer', 'trein', 'blauw']]
       .map(([name, icon, color]) => ({ id: uid(), name, icon, color, limits: [] })),
     accounts: [{ id: acc, name: 'Zichtrekening', checks: [] }],
@@ -300,10 +312,16 @@ export function problem(S) {
       ids.add(x.id);
     }
   }
+  if (S.loans != null) {
+    if (!Array.isArray(S.loans)) return 'fout in leningen';
+    const ids = new Set();
+    for (const l of S.loans) { if (!l || typeof l.id !== 'string' || ids.has(l.id) || !['lent', 'borrowed'].includes(l.dir)) return 'fout in leningen'; ids.add(l.id); }
+  }
   if (!S.accounts.some((a) => a.id === S.defaultAcc && !a.archived)) return 'standaardrekening ontbreekt';
   if (!S.dismissed || typeof S.dismissed !== 'object') return 'instellingen ontbreken';
   for (const t of S.tx) {
-    if (!['out', 'refund', 'in', 'deposit', 'save', 'move'].includes(t.kind) || !int(t.cents) || t.cents <= 0 || !isDate(t.date) || typeof t.created !== 'string') return 'fout in een transactie';
+    if (t.kind === 'loan' && (!(S.loans || []).some((l) => l.id === t.loanId) || !['in', 'out'].includes(t.flow))) return 'fout in een lening';
+    if (!['out', 'refund', 'in', 'deposit', 'save', 'move', 'loan'].includes(t.kind) || !int(t.cents) || t.cents <= 0 || !isDate(t.date) || typeof t.created !== 'string') return 'fout in een transactie';
   }
   for (const x of S.plan) {
     if (!['income', 'cost', 'deposit', 'saving'].includes(x.type) || typeof x.name !== 'string' || !Array.isArray(x.versions)

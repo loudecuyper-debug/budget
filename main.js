@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { App } from './context.js';
 import { CatIcon, Icon, Row, Sheet, dayName, eur, monthName } from './parts.js';
 import { AddSheet, CatchUpSheet } from './add.js';
-import { AccountSheet, CatEditSheet, GoalSheet, MoveSheet, PlanSheet, PlanView } from './plan.js';
+import { AccountSheet, CatEditSheet, GoalSheet, LoanSheet, MoveSheet, PlanSheet, PlanView } from './plan.js';
 import { BackupSheet, BeginSheet, MigrateSheet, RestoreSheet, Welcome } from './start.js';
 
 // ---------- Nu ----------
@@ -91,15 +91,16 @@ function SoonSheet() {
 function TxRow({ t }) {
   const { S, open } = useContext(App);
   const cat = S.cats.find((c) => c.id === t.catId), acc = (id) => (S.accounts.find((a) => a.id === id) || {}).name;
-  const plan = S.plan.find((x) => x.id === t.planId), goal = S.goals.find((g) => g.id === t.goalId);
+  const plan = S.plan.find((x) => x.id === t.planId), goal = S.goals.find((g) => g.id === t.goalId), loan = (S.loans || []).find((l) => l.id === t.loanId);
   const info = {
     out: [cat ? cat.name : t.planId ? 'Vaste kost' : 'Zonder categorie', cat],
     refund: ['Terugbetaling', cat], in: [plan ? plan.name : 'Ontvangen', { icon: 'in' }], deposit: ['Gemeenschappelijke rekening', { icon: 'samen' }],
     save: [goal ? goal.name : 'Sparen', { icon: 'spaar' }], move: [`${acc(t.acc)} naar ${acc(t.toAcc)}`, { icon: 'wissel' }],
+    loan: [loan ? loan.name : 'Lening', { icon: 'wissel' }],
   }[t.kind];
-  const extra = [t.note ? info[0] : t.kind === 'save' ? 'Gespaard' : t.kind === 'move' ? 'Verplaatst' : t.kind === 'deposit' ? 'Storting' : null, t.planId && t.kind === 'out' && cat ? 'Vaste kost' : null, t.spread ? 'Uitgesmeerd' : null].filter(Boolean).join(' · ');
-  return html`<${Row} title=${t.note || info[0]} sub=${extra} value=${(t.kind === 'in' || t.kind === 'refund' ? '+ ' : '') + eur(t.cents)} icon=${html`<${CatIcon} cat=${info[1]} size=${20} />`} color=${cat ? cat.color : 'steen'}
-    onClick=${() => open(t.kind === 'move' ? 'move' : 'add', { tx: t })} />`;
+  const extra = [t.note ? info[0] : t.kind === 'save' ? 'Gespaard' : t.kind === 'move' ? 'Verplaatst' : t.kind === 'deposit' ? 'Storting' : t.kind === 'loan' ? L.loanLabel(loan, t) : null, t.planId && t.kind === 'out' && cat ? 'Vaste kost' : null, t.spread ? 'Uitgesmeerd' : null].filter(Boolean).join(' · ');
+  return html`<${Row} title=${t.note || info[0]} sub=${extra} value=${(t.kind === 'in' || t.kind === 'refund' || (t.kind === 'loan' && t.flow === 'in') ? '+ ' : '') + eur(t.cents)} icon=${html`<${CatIcon} cat=${info[1]} size=${20} />`} color=${cat ? cat.color : 'steen'}
+    onClick=${() => (t.kind === 'loan' ? open('loan', { id: t.loanId }) : open(t.kind === 'move' ? 'move' : 'add', { tx: t }))} />`;
 }
 function TxList({ list, year }) {
   const days = [];
@@ -117,7 +118,7 @@ function SpendView() {
   const until = back === 0 ? L.dayOf(today) : 31;
   const total = L.spentUntil(S, month), before = L.spentUntil(S, prev, until), diff = L.spentUntil(S, month, until) - before;
   const search = q.trim().toLowerCase();
-  const text = (t) => [t.note, (S.cats.find((c) => c.id === t.catId) || {}).name, (S.goals.find((g) => g.id === t.goalId) || {}).name, (S.plan.find((x) => x.id === t.planId) || {}).name, { refund: 'terugbetaling', in: 'ontvangen', deposit: 'storting gemeenschappelijke rekening', save: 'sparen gespaard' }[t.kind]].join(' ').toLowerCase();
+  const text = (t) => [t.note, (S.cats.find((c) => c.id === t.catId) || {}).name, (S.goals.find((g) => g.id === t.goalId) || {}).name, (S.plan.find((x) => x.id === t.planId) || {}).name, ((S.loans || []).find((l) => l.id === t.loanId) || {}).name, { refund: 'terugbetaling', in: 'ontvangen', deposit: 'storting gemeenschappelijke rekening', save: 'sparen gespaard', loan: 'geleend uitgeleend terugbetaald' }[t.kind]].join(' ').toLowerCase();
   const found = search ? S.tx.filter((t) => text(t).includes(search)) : L.txIn(S, month);
   const list = search ? [...found].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 150) : found;
   return html`<header class="top"><div class="maand"><button aria-label="Vorige maand" onClick=${() => setBack(back + 1)}><${Icon} name="terug" /></button><h1>${monthName(month, month.slice(0, 4) !== now.slice(0, 4))}</h1><button aria-label="Volgende maand" disabled=${back === 0} onClick=${() => setBack(back - 1)}><${Icon} name="verder" /></button></div>
@@ -165,7 +166,7 @@ function YearSheet({ year: start }) {
 }
 
 // ---------- geheel ----------
-const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, year: YearSheet, plan: PlanSheet, goal: GoalSheet, catEdit: CatEditSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
+const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, year: YearSheet, plan: PlanSheet, goal: GoalSheet, catEdit: CatEditSheet, loan: LoanSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
 const TABS = [['nu', 'Nu', NowView], ['uit', 'Uitgaven', SpendView], ['plan', 'Plan', PlanView]];
 
 function Root() {

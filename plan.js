@@ -28,6 +28,7 @@ export function PlanView() {
   const goals = S.goals.filter((g) => !g.archived), accounts = S.accounts.filter((a) => !a.archived), cats = S.cats.filter((c) => !c.archived);
   const hasDeposit = active(S, 'deposit', month).length > 0;
   const backupDays = L.daysBetween(S.lastBackup || S.since, today);
+  const loans = (S.loans || []).map((l) => ({ l, open: L.loanOpen(S, l) })).filter((x) => x.open > 0), totals = L.loanTotals(S);
   return html`<header class="top"><h1>Plan</h1>
       <div class="num groot-num">${eur(plan.free)}</div><small>vrij in ${monthName(month)}${plan.estimated ? ', met geschat loon' : ''}</small></header>
     <main class="panel">
@@ -38,9 +39,11 @@ export function PlanView() {
       ${goals.length ? html`<div class="lijst">${goals.map((g) => { const saved = L.goalSaved(S, g.id); return html`<button key=${g.id} class="row" onClick=${() => open('goal', { id: g.id })}><span class="row-main"><b>${g.name}</b><small>${eur(saved)}${g.target > 0 ? ` van ${eur(g.target)}` : ' gespaard'}</small>${g.target > 0 && html`<span class="voort" style="display:block"><i style=${`width:${Math.min(100, saved / g.target * 100)}%`}></i></span>`}</span></button>`; })}</div>` : html`<div class="leeg">Nog geen spaardoel</div>`}
       <div class="kop"><h3>Categorieën</h3><button class="link" onClick=${() => open('catEdit', {})}>Toevoegen</button></div>
       <div class="lijst">${cats.map((c) => { const limit = L.limitAt(c, month); return html`<${Row} key=${c.id} title=${c.name} icon=${html`<${CatIcon} cat=${c} size=${20} />`} color=${c.color} sub=${limit == null ? null : `Limiet ${eur(limit)} per maand`} onClick=${() => open('catEdit', { id: c.id })} />`; })}</div>
+      <div class="kop"><h3>Geleend en uitgeleend</h3><button class="link" onClick=${() => open('loan', {})}>Toevoegen</button></div>
+      ${loans.length ? html`<div class="lijst">${loans.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} sub=${x.l.dir === 'lent' ? 'Krijg je nog terug' : 'Betaal je nog terug'} value=${(x.l.dir === 'lent' ? '+ ' : '− ') + eur(x.open)} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>` : html`<div class="leeg">Niemand is je iets schuldig, en jij niemand.</div>`}
       <div class="kop"><h3>Rekeningen</h3><button class="link" onClick=${() => open('account', {})}>Toevoegen</button></div>
       <div class="lijst">${accounts.map((a) => html`<${Row} key=${a.id} title=${a.name} sub=${a.checks.length ? `Gelijkgezet op ${dayName(a.checks[a.checks.length - 1].date, { day: 'numeric', month: 'long' })}` : 'Saldo nog niet ingevuld'} value=${a.checks.length ? eur(L.balance(S, a.id, today)) : '—'} onClick=${() => open('account', { id: a.id })} />`)}
-        <${Row} title="Vermogen" value=${eur(L.netWorth(S, today))} /></div>
+        <${Row} title="Vermogen" sub=${totals.get || totals.owe ? 'Met wat je nog krijgt of terugbetaalt' : null} value=${eur(L.netWorth(S, today))} /></div>
       ${accounts.length > 1 && html`<button class="link" onClick=${() => open('move', {})}>Geld verplaatsen</button>`}
       <div class="kop"><h3>App</h3></div>
       <div class="lijst"><${Row} title="Back-up" sub=${backupDays < 1 ? 'Laatste: vandaag' : `Laatste: ${backupDays} ${backupDays === 1 ? 'dag' : 'dagen'} geleden`} onClick=${() => open('backup', {})} /></div>
@@ -237,5 +240,47 @@ export function MoveSheet({ tx }) {
     <${Money} label="Bedrag" value=${cents} onChange=${setCents} />
     <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>${tx ? 'Bewaar' : 'Verplaats'}</button>
     ${tx && html`<button class="knop kaal" onClick=${() => { if (act((s) => { s.tx = s.tx.filter((x) => x.id !== tx.id); }, 'Verwijderd')) close(); }}>Verwijderen</button>`}
+  <//>`;
+}
+
+// Geleend of uitgeleend: openstaand bedrag, terugbetalingen en de geschiedenis.
+export function LoanSheet({ id }) {
+  const { S, today, act, close } = useContext(App);
+  const loan = (S.loans || []).find((l) => l.id === id);
+  const [dir, setDir] = useState(loan ? loan.dir : 'lent');
+  const [name, setName] = useState(loan ? loan.name : '');
+  const [cents, setCents] = useState(null);
+  const [date, setDate] = useState(today);
+  const [acc, setAcc] = useState(S.defaultAcc);
+  const [viaAcc, setViaAcc] = useState(true);
+  const [err, setErr] = useState('');
+  const open = loan ? L.loanOpen(S, loan) : 0, lent = (loan ? loan.dir : dir) === 'lent';
+  const moves = loan ? S.tx.filter((t) => t.kind === 'loan' && t.loanId === id).sort((a, b) => (a.date < b.date ? 1 : -1)) : [];
+  const save = () => {
+    if (badAmount()) return setErr(BAD);
+    if (!name.trim()) return setErr('Geef een naam, bv. wie het is.');
+    if (!loan && !cents) return setErr('Vul een bedrag in.');
+    if (!L.isDate(date) || date > today) return setErr('Kies een datum tot vandaag.');
+    const ok = act((s) => {
+      if (!s.loans) s.loans = [];
+      let l = s.loans.find((x) => x.id === id), flow;
+      if (!l) { l = { id: L.uid(), dir }; s.loans.push(l); flow = dir === 'lent' ? 'out' : 'in'; } else flow = l.dir === 'lent' ? 'in' : 'out';
+      l.name = name.trim();
+      if (cents) s.tx.push({ id: L.uid(), kind: 'loan', loanId: l.id, flow, cents, date, acc, created: new Date().toISOString(), ...(viaAcc ? {} : { noBal: true }) });
+    }, loan ? (cents ? 'Terugbetaling bewaard' : 'Bewaard') : 'Bewaard');
+    if (ok) close();
+  };
+  const remove = () => { if (act((s) => { s.loans = s.loans.filter((l) => l.id !== id); s.tx = s.tx.filter((t) => !(t.kind === 'loan' && t.loanId === id)); }, 'Verwijderd')) close(); };
+  return html`<${Sheet} title=${loan ? loan.name : 'Geleend of uitgeleend'} onClose=${close}>
+    ${loan ? html`<div class="blok"><div class="num groot-num" style="margin-top:0">${eur(Math.max(0, open))}</div><small>${open <= 0 ? 'Helemaal terugbetaald' : lent ? `krijg je nog terug van ${loan.name}` : `betaal je nog terug aan ${loan.name}`}${open < 0 ? `, ${eur(-open)} te veel` : ''}</small></div>`
+      : html`<${Segments} label="Richting" value=${dir} onChange=${setDir} options=${[['lent', 'Ik leende uit'], ['borrowed', 'Ik leende']]} />`}
+    <${Field} label=${lent ? 'Aan wie' : 'Van wie'}><input value=${name} maxlength="40" autocomplete="off" placeholder=${lent ? 'Bv. Sam, etentje' : 'Bv. mama'} onInput=${(e) => setName(e.target.value)} /><//>
+    ${(!loan || open > 0) && html`<${Money} label=${loan ? 'Terugbetaald, niet verplicht' : 'Bedrag'} value=${cents} onChange=${setCents} hint=${loan ? `Nog open: ${eur(open)}` : 'Telt niet als uitgave en verandert je weekbedrag niet.'} />`}
+    <div class="twee"><${Field} label="Datum"><input type="date" value=${date} max=${today} onInput=${(e) => setDate(e.target.value)} /><//>
+      <${Field} label="Rekening"><select value=${acc} onChange=${(e) => setAcc(e.target.value)}>${S.accounts.filter((a) => !a.archived).map((a) => html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}</select><//></div>
+    <${Switch} label="Ging via mijn rekening" hint="Uit als het cash was of iemand anders betaalde." on=${viaAcc} onChange=${setViaAcc} />
+    <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>${loan && cents ? 'Terugbetaling bewaren' : 'Bewaar'}</button>
+    ${moves.length > 0 && html`<div class="kop"><h3>Geschiedenis</h3></div><div class="lijst">${moves.map((t) => html`<${Row} key=${t.id} title=${L.loanLabel(loan, t)} sub=${dayName(t.date, { day: 'numeric', month: 'long', year: 'numeric' })} value=${(t.flow === 'in' ? '+ ' : '− ') + eur(t.cents)} />`)}</div>`}
+    ${loan && html`<button class="knop kaal" onClick=${remove}>Verwijderen</button>`}
   <//>`;
 }
