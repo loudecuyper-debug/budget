@@ -111,7 +111,7 @@ function TxList({ list, year }) {
 }
 
 function SpendView() {
-  const { S, today } = useContext(App);
+  const { S, today, open } = useContext(App);
   const now = L.monthOf(today), [back, setBack] = useState(0), [q, setQ] = useState('');
   const month = L.shiftMonth(now, -back), prev = L.shiftMonth(month, -1);
   const until = back === 0 ? L.dayOf(today) : 31;
@@ -121,7 +121,8 @@ function SpendView() {
   const found = search ? S.tx.filter((t) => text(t).includes(search)) : L.txIn(S, month);
   const list = search ? [...found].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 150) : found;
   return html`<header class="top"><div class="maand"><button aria-label="Vorige maand" onClick=${() => setBack(back + 1)}><${Icon} name="terug" /></button><h1>${monthName(month, month.slice(0, 4) !== now.slice(0, 4))}</h1><button aria-label="Volgende maand" disabled=${back === 0} onClick=${() => setBack(back - 1)}><${Icon} name="verder" /></button></div>
-      <div style="text-align:center"><div class="num groot-num">${eur(total)}</div><small>uitgegeven${before > 0 ? `, ${diff === 0 ? 'evenveel als' : `${eur(Math.abs(diff))} ${diff > 0 ? 'meer' : 'minder'} dan`} ${monthName(prev)}${back === 0 ? ` tot dag ${Math.min(until, L.daysIn(prev))}` : ''}` : ''}</small></div></header>
+      <div style="text-align:center"><div class="num groot-num">${eur(total)}</div><small>uitgegeven${before > 0 ? `, ${diff === 0 ? 'evenveel als' : `${eur(Math.abs(diff))} ${diff > 0 ? 'meer' : 'minder'} dan`} ${monthName(prev)}${back === 0 ? ` tot dag ${Math.min(until, L.daysIn(prev))}` : ''}` : ''}</small>
+      <button class="jaar-link" onClick=${() => open('year', { year: month.slice(0, 4) })}>Jaaroverzicht ${month.slice(0, 4)}</button></div></header>
     <main class="panel"><div class="zoek"><${Icon} name="zoek" /><input type="search" value=${q} placeholder="Zoek in alle maanden" aria-label="Zoek in alle maanden" onInput=${(e) => setQ(e.target.value)} /></div>
       ${list.length ? html`<${TxList} list=${list} year=${!!search} />` : html`<div class="leeg" style="margin-top:14px">${search ? 'Niets gevonden.' : `Nog niets genoteerd in ${monthName(month)}.`}</div>`}
       ${found.length > list.length && html`<p class="uitleg">De ${list.length} nieuwste van ${found.length} resultaten.</p>`}
@@ -144,8 +145,27 @@ function CatSheet({ id }) {
   <//>`;
 }
 
+function YearSheet({ year: start }) {
+  const { S, today, open, close } = useContext(App);
+  const now = today.slice(0, 4), oldest = S.tx.reduce((y, t) => (t.date.slice(0, 4) < y ? t.date.slice(0, 4) : y), now);
+  const [year, setYear] = useState(start || now);
+  const y = L.yearOverview(S, year, today), most = Math.max(1, ...y.sums), top = Math.max(1, ...y.cats.map((r) => r.spent));
+  const peak = y.sums.indexOf(Math.max(...y.sums));
+  return html`<${Sheet} title="Jaaroverzicht" onClose=${close}>
+    <div class="jaar-nav"><button aria-label="Vorig jaar" disabled=${year <= oldest} onClick=${() => setYear(String(+year - 1))}><${Icon} name="terug" /></button><b>${year}</b><button aria-label="Volgend jaar" disabled=${year >= now} onClick=${() => setYear(String(+year + 1))}><${Icon} name="verder" /></button></div>
+    ${y.total === 0 && !y.saved ? html`<div class="leeg">Niets genoteerd in ${year}.</div>` : html`
+    <div class="blok c-groen"><div class="num groot-num" style="margin-top:0">${eur(y.total)}</div><small>uitgegeven in ${year}${y.average ? `, gemiddeld ${eur(y.average)} per maand` : ''}</small>
+      <div class="trend jaar" aria-hidden="true">${y.months.map((m, i) => html`<div key=${m} class=${m === L.monthOf(today) ? 'nu' : ''}><i style=${`height:${Math.max(4, y.sums[i] / most * 90)}px`}></i>${dayName(m + '-01', { month: 'narrow' })}</div>`)}</div>
+      ${y.sums[peak] > 0 && html`<small>Meeste in ${monthName(y.months[peak])}: ${eur(y.sums[peak])}</small>`}</div>
+    ${y.saved > 0 && html`<div class="lijst" style="margin-bottom:14px"><${Row} title="Gespaard" value=${eur(y.saved)} /></div>`}
+    <div class="kop"><h3>Per categorie</h3></div>
+    ${y.cats.map((r) => html`<button key=${r.cat ? r.cat.id : 'geen'} class=${'cat c-' + (r.cat ? r.cat.color : 'steen')} onClick=${() => open('cat', { id: r.cat ? r.cat.id : null })}><i style=${`width:${Math.max(0, r.spent / top * 100)}%`}></i>
+      <${CatIcon} cat=${r.cat} /><span class="cat-name">${r.cat ? r.cat.name : 'Zonder categorie'}<small>${Math.round(r.spent / Math.max(1, y.total) * 100)}% van het jaar</small></span><span class="num">${eur(r.spent)}</span></button>`)}`}
+  <//>`;
+}
+
 // ---------- geheel ----------
-const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, plan: PlanSheet, goal: GoalSheet, catEdit: CatEditSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
+const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, year: YearSheet, plan: PlanSheet, goal: GoalSheet, catEdit: CatEditSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
 const TABS = [['nu', 'Nu', NowView], ['uit', 'Uitgaven', SpendView], ['plan', 'Plan', PlanView]];
 
 function Root() {

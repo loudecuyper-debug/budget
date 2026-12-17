@@ -190,6 +190,23 @@ export function categoryTotals(S, month, untilDay = 31) {
 export const spentUntil = (S, month, untilDay = 31) =>
   txIn(S, month).reduce((s, t) => s + (dayOf(t.date) <= untilDay ? spendOf(t) : 0), 0);
 
+// Een heel jaar: uitgaven per maand, per categorie en wat je spaarde. Enkel maanden tot `today` tellen voor het gemiddelde.
+export function yearOverview(S, year, today) {
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  const sums = months.map((m) => spentUntil(S, m));
+  const per = new Map();
+  for (const m of months) for (const r of categoryTotals(S, m)) {
+    const id = r.cat ? r.cat.id : null;
+    if (r.spent) per.set(id, { cat: r.cat, spent: ((per.get(id) || {}).spent || 0) + r.spent });
+  }
+  const done = months.filter((m) => m <= monthOf(today));
+  const first = done.findIndex((m) => txIn(S, m).length > 0);
+  const counted = first < 0 ? [] : done.slice(first);
+  const total = sums.reduce((a, b) => a + b, 0);
+  const saved = S.tx.filter((t) => t.kind === 'save' && t.date.startsWith(year + '-')).reduce((s, t) => s + t.cents, 0);
+  return { months, sums, total, saved, average: counted.length ? Math.round(total / counted.length) : 0, cats: [...per.values()].filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent) };
+}
+
 // ---------- rekeningen ----------
 export function balance(S, accId, today) {
   const acc = S.accounts.find((a) => a.id === accId);
