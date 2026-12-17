@@ -1,5 +1,5 @@
 // Verhoog VERSION bij elke publicatie, anders blijft het toestel de oude bestanden gebruiken.
-const VERSION = '3';
+const VERSION = '4';
 const PREFIX = 'budget:' + new URL(self.registration.scope).pathname + ':';
 const CACHE = PREFIX + VERSION, FONTS = 'budget-fonts';
 const CSS = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Outfit:wght@400;500;600;700&display=swap';
