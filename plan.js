@@ -269,7 +269,7 @@ export function LoanSheet({ id }) {
   const [date, setDate] = useState(today);
   const [acc, setAcc] = useState(S.defaultAcc);
   const [viaAcc, setViaAcc] = useState(true);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(''), [pick, setPick] = useState(null);
   const open = loan ? L.loanOpen(S, loan) : 0, lent = (loan ? loan.dir : dir) === 'lent';
   const moves = loan ? S.tx.filter((t) => t.kind === 'loan' && t.loanId === id).sort((a, b) => (a.date < b.date ? 1 : -1)) : [];
   const save = () => {
@@ -286,6 +286,11 @@ export function LoanSheet({ id }) {
     }, loan ? (cents ? 'Terugbetaling bewaard' : 'Bewaard') : 'Bewaard');
     if (ok) close();
   };
+  // Eén beweging weg. Is er daarna niets meer, dan verdwijnt de lening mee.
+  const removeOne = (txId) => {
+    const last = moves.length === 1;
+    if (act((s) => { s.tx = s.tx.filter((t) => t.id !== txId); if (last) s.loans = s.loans.filter((l) => l.id !== id); }, last ? 'Lening verwijderd' : 'Verwijderd')) { setPick(null); if (last) close(); }
+  };
   const remove = () => { if (act((s) => { s.loans = s.loans.filter((l) => l.id !== id); s.tx = s.tx.filter((t) => !(t.kind === 'loan' && t.loanId === id)); }, 'Verwijderd')) close(); };
   return html`<${Sheet} title=${loan ? loan.name : 'Geleend of uitgeleend'} onClose=${close}>
     ${loan ? html`<div class="blok"><div class="num groot-num" style="margin-top:0">${eur(Math.max(0, open))}</div><small>${open <= 0 ? 'Helemaal terugbetaald' : lent ? `krijg je nog terug van ${loan.name}` : `betaal je nog terug aan ${loan.name}`}${open < 0 ? `, ${eur(-open)} te veel` : ''}</small></div>`
@@ -296,7 +301,7 @@ export function LoanSheet({ id }) {
       <${Field} label="Rekening"><select value=${acc} onChange=${(e) => setAcc(e.target.value)}>${S.accounts.filter((a) => !a.archived).map((a) => html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}</select><//></div>
     <${Switch} label="Ging via mijn rekening" hint="Uit als het cash was of iemand anders betaalde." on=${viaAcc} onChange=${setViaAcc} />
     <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>${loan && cents ? 'Terugbetaling bewaren' : 'Bewaar'}</button>
-    ${moves.length > 0 && html`<div class="kop"><h3>Geschiedenis</h3></div><div class="lijst">${moves.map((t) => html`<${Row} key=${t.id} title=${L.loanLabel(loan, t)} sub=${dayName(t.date, { day: 'numeric', month: 'long', year: 'numeric' })} value=${(t.flow === 'in' ? '+ ' : '− ') + eur(t.cents)} />`)}</div>`}
+    ${moves.length > 0 && html`<div class="kop"><h3>Geschiedenis</h3></div><div class="lijst">${moves.map((t) => html`<${Row} key=${t.id} title=${L.loanLabel(loan, t)} sub=${dayName(t.date, { day: 'numeric', month: 'long', year: 'numeric' }) + (pick === t.id ? '' : ' · tik om te verwijderen')} value=${(t.flow === 'in' ? '+ ' : '− ') + eur(t.cents)} onClick=${() => setPick(pick === t.id ? null : t.id)} />${pick === t.id && html`<button key=${'x' + t.id} class="knop kaal" onClick=${() => removeOne(t.id)}>${moves.length === 1 ? 'Verwijderen, met de hele lening' : 'Deze regel verwijderen'}</button>`}`)}</div>`}
     ${loan && html`<button class="knop kaal" onClick=${remove}>Verwijderen</button>`}
   <//>`;
 }
