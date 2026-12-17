@@ -28,7 +28,7 @@ export function PlanView() {
   const goals = S.goals.filter((g) => !g.archived), accounts = S.accounts.filter((a) => !a.archived), cats = S.cats.filter((c) => !c.archived);
   const hasDeposit = active(S, 'deposit', month).length > 0;
   const backupDays = L.daysBetween(S.lastBackup || S.since, today);
-  const loans = (S.loans || []).map((l) => ({ l, open: L.loanOpen(S, l) })).filter((x) => x.open > 0), totals = L.loanTotals(S);
+  const totals = L.loanTotals(S);
   return html`<header class="top"><h1>Plan</h1>
       <div class="num groot-num">${eur(plan.free)}</div><small>vrij in ${monthName(month)}${plan.estimated ? ', met geschat loon' : ''}</small></header>
     <main class="panel">
@@ -39,8 +39,6 @@ export function PlanView() {
       ${goals.length ? html`<div class="lijst">${goals.map((g) => { const saved = L.goalSaved(S, g.id); return html`<button key=${g.id} class="row" onClick=${() => open('goal', { id: g.id })}><span class="row-main"><b>${g.name}</b><small>${eur(saved)}${g.target > 0 ? ` van ${eur(g.target)}` : ' gespaard'}</small>${g.target > 0 && html`<span class="voort" style="display:block"><i style=${`width:${Math.min(100, saved / g.target * 100)}%`}></i></span>`}</span></button>`; })}</div>` : html`<div class="leeg">Nog geen spaardoel</div>`}
       <div class="kop"><h3>Categorieën</h3><button class="link" onClick=${() => open('catEdit', {})}>Toevoegen</button></div>
       <div class="lijst">${cats.map((c) => { const limit = L.limitAt(c, month); return html`<${Row} key=${c.id} title=${c.name} icon=${html`<${CatIcon} cat=${c} size=${20} />`} color=${c.color} sub=${limit == null ? null : `Limiet ${eur(limit)} per maand`} onClick=${() => open('catEdit', { id: c.id })} />`; })}</div>
-      <div class="kop"><h3>Geleend en uitgeleend</h3><button class="link" onClick=${() => open('loan', {})}>Toevoegen</button></div>
-      ${loans.length ? html`<div class="lijst">${loans.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} sub=${x.l.dir === 'lent' ? 'Krijg je nog terug' : 'Betaal je nog terug'} value=${(x.l.dir === 'lent' ? '+ ' : '− ') + eur(x.open)} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>` : html`<div class="leeg">Niemand is je iets schuldig, en jij niemand.</div>`}
       <div class="kop"><h3>Rekeningen</h3><button class="link" onClick=${() => open('account', {})}>Toevoegen</button></div>
       <div class="lijst">${accounts.map((a) => html`<${Row} key=${a.id} title=${a.name} sub=${a.checks.length ? `Gelijkgezet op ${dayName(a.checks[a.checks.length - 1].date, { day: 'numeric', month: 'long' })}` : 'Saldo nog niet ingevuld'} value=${a.checks.length ? eur(L.balance(S, a.id, today)) : '—'} onClick=${() => open('account', { id: a.id })} />`)}
         <${Row} title="Vermogen" sub=${totals.get || totals.owe ? 'Met wat je nog krijgt of terugbetaalt' : null} value=${eur(L.netWorth(S, today))} /></div>
@@ -241,6 +239,24 @@ export function MoveSheet({ tx }) {
     <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>${tx ? 'Bewaar' : 'Verplaats'}</button>
     ${tx && html`<button class="knop kaal" onClick=${() => { if (act((s) => { s.tx = s.tx.filter((x) => x.id !== tx.id); }, 'Verwijderd')) close(); }}>Verwijderen</button>`}
   <//>`;
+}
+
+// Tab: wie jou nog iets schuldig is en omgekeerd.
+export function LoanView() {
+  const { S, open } = useContext(App);
+  const all = (S.loans || []).map((l) => ({ l, open: L.loanOpen(S, l) })), t = L.loanTotals(S);
+  const get = all.filter((x) => x.open > 0 && x.l.dir === 'lent'), owe = all.filter((x) => x.open > 0 && x.l.dir === 'borrowed'), done = all.filter((x) => x.open <= 0);
+  const list = (items, sign) => html`<div class="lijst">${items.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} value=${sign + eur(x.open)} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>`;
+  return html`<header class="top"><h1>Geleend</h1>
+      <div class="twee leen-top"><div><div class="num groot-num">${eur(t.get)}</div><small>krijg je nog terug</small></div><div><div class="num groot-num">${eur(t.owe)}</div><small>betaal je nog terug</small></div></div></header>
+    <main class="panel">
+      <button class="knop" onClick=${() => open('loan', {})}>Geleend of uitgeleend noteren</button>
+      ${!get.length && !owe.length && html`<div class="leeg" style="margin-top:14px">Niemand is je iets schuldig, en jij niemand.</div>`}
+      ${get.length > 0 && html`<div class="kop"><h3>Krijg je nog terug</h3></div>${list(get, '+ ')}`}
+      ${owe.length > 0 && html`<div class="kop"><h3>Betaal je nog terug</h3></div>${list(owe, '− ')}`}
+      ${done.length > 0 && html`<div class="kop"><h3>Afgerond</h3></div><div class="lijst">${done.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} sub=${x.l.dir === 'lent' ? 'Uitgeleend, terugbetaald' : 'Geleend, terugbetaald'} muted=${true} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>`}
+      <p class="uitleg">Lenen telt niet als uitgave en verandert je weekbedrag niet. Je saldo en vermogen rekenen het wel mee.</p>
+    </main>`;
 }
 
 // Geleend of uitgeleend: openstaand bedrag, terugbetalingen en de geschiedenis.

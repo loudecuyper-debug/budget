@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { App } from './context.js';
 import { CatIcon, Icon, Row, Sheet, dayName, eur, monthName } from './parts.js';
 import { AddSheet, CatchUpSheet } from './add.js';
-import { AccountSheet, CatEditSheet, GoalSheet, LoanSheet, MoveSheet, PlanSheet, PlanView } from './plan.js';
+import { AccountSheet, CatEditSheet, GoalSheet, LoanSheet, LoanView, MoveSheet, PlanSheet, PlanView } from './plan.js';
 import { BackupSheet, BeginSheet, MigrateSheet, RestoreSheet, Welcome } from './start.js';
 
 // ---------- Nu ----------
@@ -167,7 +167,7 @@ function YearSheet({ year: start }) {
 
 // ---------- geheel ----------
 const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, year: YearSheet, plan: PlanSheet, goal: GoalSheet, catEdit: CatEditSheet, loan: LoanSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
-const TABS = [['nu', 'Nu', NowView], ['uit', 'Uitgaven', SpendView], ['plan', 'Plan', PlanView]];
+const TABS = [['nu', 'Nu', NowView], ['uit', 'Uitgaven', SpendView], ['leen', 'Geleend', LoanView], ['plan', 'Plan', PlanView]];
 
 function Root() {
   const [, tick] = useState(0);
