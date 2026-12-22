@@ -32,15 +32,14 @@ Rekenwerk hoort in `logic.js`, niet in een scherm.
 - Weken lopen van maandag tot zondag binnen de maand; een stuk van 1 of 2 dagen hoort bij de week ernaast.
 - Elke maand begint opnieuw: overschot en tekort gaan niet mee.
 - Een transactie met `planId` hoort bij het plan en telt niet als gewone uitgave, ook niet in het jaaroverzicht.
-- Planregels hebben `versions` met `from` en eventueel `to`. Vroegere maanden mogen nooit veranderen.
+- Planregels hebben `versions` met `from` en eventueel `to`. Vroegere maanden mogen nooit veranderen. `setVersion` behoudt een bestaande `to`, tenzij je zelf `to` meegeeft.
 - Een schatting (`est`) telt mee tot `closed[maand]` waar is.
-- Saldo = laatste ijkpunt (`checks`) + alles erna. Vaste bedragen gaan vanzelf af op hun dag, schattingen niet. `noBal` telt niet mee in het saldo.
+- Saldo = laatste ijkpunt (`checks`) + alles erna. Vaste bedragen gaan vanzelf af op hun dag, schattingen niet. `noBal` telt niet mee in het saldo. Een rekening zonder ijkpunt telt vanaf 0.
 - Lenen is geen uitgave en laat het weekbedrag ongemoeid.
 
 ## Tests
 `npm install` (eenmalig), dan `npm test`.
-- `tests/rules.test.js`: moet altijd slagen.
-- `tests/bugs.test.js`: bewijs van gevonden fouten, faalt tot de fout opgelost is. Na de fix verhuist de test naar `rules.test.js`.
+- `tests/rules.test.js`: alle rekenregels, met onderaan de eerder gevonden fouten.
 - `tests/smoke.test.js`: klikt met jsdom door de echte app.
 
 Nieuwe rekenregel of bug: eerst een falende test, dan de code.

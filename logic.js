@@ -35,9 +35,9 @@ export function parseAmount(text) {
   const neg = /^[-−]/.test(s);
   if (neg) s = s.slice(1);
   if (s.includes(',')) {
-    if (!/^(\d+|\d{1,3}(\.\d{3})+)?(,\d{0,2})$/.test(s)) return null;
+    if (!/^(\d+|[1-9]\d{0,2}(\.\d{3})+)?(,\d{0,2})$/.test(s)) return null;
     s = s.replace(/\./g, '').replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   if (!/^\d*\.?\d{0,2}$/.test(s) || !/\d/.test(s)) return null;
   const cents = Math.round(Number(s) * 100);
   return Number.isSafeInteger(cents) ? (neg ? -cents : cents) : null;
@@ -66,9 +66,10 @@ export function versionAt(item, month) {
   for (const v of item.versions) if (v.from <= month && (!best || v.from > best.from)) best = v;
   return best && best.to && best.to < month ? null : best;
 }
-// Latere geplande wijzigingen blijven staan.
+// Latere geplande wijzigingen blijven staan, en ook een einddatum, tenzij `data` zelf een `to` meegeeft.
 export function setVersion(item, from, data) {
-  item.versions = item.versions.filter((v) => v.from !== from).concat([{ from, ...data }]);
+  const old = versionAt(item, from), end = old && old.to && !('to' in data) ? { to: old.to } : {};
+  item.versions = item.versions.filter((v) => v.from !== from).concat([{ from, ...end, ...data }]);
 }
 // Schatting of vast bedrag hoort bij de versie, zodat vroeger niet verandert.
 export function estAt(item, month) {
@@ -151,7 +152,7 @@ export function weekStatus(S, today) {
   return {
     month, day, week, plan, before, spread, spent, perDay, pool, length, remaining, budget,
     left: Math.max(0, budget - spent), over: Math.max(0, spent - budget),
-    short: Math.max(0, -pool), lastWeek: week.end === n,
+    short: Math.max(0, spent - pool), lastWeek: week.end === n,
   };
 }
 
@@ -200,22 +201,24 @@ export function yearOverview(S, year, today) {
     if (r.spent) per.set(id, { cat: r.cat, spent: ((per.get(id) || {}).spent || 0) + r.spent });
   }
   const done = months.filter((m) => m <= monthOf(today));
-  const first = done.findIndex((m) => txIn(S, m).length > 0);
-  const counted = first < 0 ? [] : done.slice(first);
+  // Vanaf de allereerste notitie, ook als die in een vroeger jaar valt.
+  const first = S.tx.reduce((a, t) => (!a || t.date < a ? t.date : a), null);
+  const counted = first ? done.filter((m) => m >= monthOf(first)) : [];
   const total = sums.reduce((a, b) => a + b, 0);
   const saved = S.tx.filter((t) => t.kind === 'save' && t.date.startsWith(year + '-')).reduce((s, t) => s + t.cents, 0);
-  return { months, sums, total, saved, average: counted.length ? Math.round(total / counted.length) : 0, cats: [...per.values()].filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent) };
+  return { months, sums, total, saved, average: counted.length ? Math.round(total / counted.length) : 0, cats: [...per.values()].filter((r) => r.spent !== 0).sort((a, b) => b.spent - a.spent) };
 }
 
 // ---------- rekeningen ----------
 export function balance(S, accId, today) {
   const acc = S.accounts.find((a) => a.id === accId);
-  if (!acc || !acc.checks.length) return 0;
-  const check = acc.checks.reduce((a, b) => (b.at > a.at ? b : a));
-  const start = check.date;
-  let sum = check.cents;
+  if (!acc) return 0;
+  // Zonder ijkpunt telt de rekening vanaf 0, anders verdwijnt geld dat je erheen verplaatst uit je vermogen.
+  const check = acc.checks.length ? acc.checks.reduce((a, b) => (b.at > a.at ? b : a)) : null;
+  const start = check ? check.date : S.since || today;
+  let sum = check ? check.cents : 0;
   for (const t of S.tx) {
-    if (t.noBal || t.date > today || t.date < start || (t.date === start && t.created <= check.at)) continue;
+    if (t.noBal || t.date > today || (check && (t.date < start || (t.date === start && t.created <= check.at)))) continue;
     if (t.acc === accId) sum += t.kind === 'in' || t.kind === 'refund' || (t.kind === 'loan' && t.flow === 'in') ? t.cents : -t.cents;
     if (t.toAcc === accId && (t.kind === 'move' || t.kind === 'save')) sum += t.cents;
   }
@@ -264,10 +267,11 @@ export function spreadCatchUp(cents, from, to, base) {
     if (last && last.key === key) { last.days++; last.date = d; } else chunks.push({ key, days: 1, date: d });
   }
   const days = chunks.reduce((s, c) => s + c.days, 0);
-  let left = cents;
-  return chunks.map((c, i) => {
-    const part = i === chunks.length - 1 ? left : Math.round(cents * c.days / days);
-    left -= part;
+  let past = 0, given = 0;
+  return chunks.map((c) => {
+    past += c.days;
+    const part = Math.round(cents * past / days) - given;
+    given += part;
     return { ...base, id: uid(), kind: 'out', cents: part, date: c.date, note: 'Bijgewerkt' };
   }).filter((t) => t.cents > 0);
 }

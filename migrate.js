@@ -86,7 +86,15 @@ export function convert(old, q, today, now) {
     S.plan.push({ id: L.uid(), type: 'deposit', est: true, name: 'Gemeenschappelijke rekening', versions: [{ from: month, cents: deposits.reduce((s, x) => s + x.cents, 0), day: 1, acc }] });
   }
   const recs = (d.recurring || []).filter((r) => cents(r.amount) > 0);
-  for (const r of recs) S.plan.push({ id: r.id, type: 'cost', est: false, name: r.name || 'Abonnement', versions: [{ from: month, cents: cents(r.amount), day: Number(r.day) || 1, acc }] });
+  const recOf = (t) => recs.find((x) => x.id === t.rid) || (!t.rid && recs.find((x) => (x.name || 'Terugkerend') === t.note)) || null;
+  // Dag al voorbij en toch niet geboekt door de oude app: dan begint het pas volgende maand.
+  const doneUntil = L.isDate(d.recDone) ? d.recDone : today;
+  const startOf = (r) => {
+    const due = L.onDay(month, Number(r.day) || 1);
+    const booked = d.tx.some((t) => t.rec && t.kind === 'out' && t.date.startsWith(month) && recOf(t) === r);
+    return !booked && due <= today && due <= doneUntil ? L.shiftMonth(month, 1) : month;
+  };
+  for (const r of recs) S.plan.push({ id: r.id, type: 'cost', est: false, name: r.name || 'Abonnement', versions: [{ from: startOf(r), cents: cents(r.amount), day: Number(r.day) || 1, acc }] });
 
   const asWage = new Map(q.received.filter((r) => r.planId).map((r) => [r.id, r.planId]));
   const used = new Set();
@@ -107,7 +115,7 @@ export function convert(old, q, today, now) {
     if (kind === 'out') {
       if (catIds.has(t.envId)) n.catId = t.envId;
       if (t.rec) {
-        const r = recs.find((x) => x.id === t.rid) || (!t.rid && recs.find((x) => (x.name || 'Terugkerend') === t.note));
+        const r = recOf(t);
         if (r) n.planId = r.id;
       }
     }

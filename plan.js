@@ -40,7 +40,7 @@ export function PlanView() {
       <div class="kop"><h3>Categorieën</h3><button class="link" onClick=${() => open('catEdit', {})}>Toevoegen</button></div>
       <div class="lijst">${cats.map((c) => { const limit = L.limitAt(c, month); return html`<${Row} key=${c.id} title=${c.name} icon=${html`<${CatIcon} cat=${c} size=${20} />`} color=${c.color} sub=${limit == null ? null : `Limiet ${eur(limit)} per maand`} onClick=${() => open('catEdit', { id: c.id })} />`; })}</div>
       <div class="kop"><h3>Rekeningen</h3><button class="link" onClick=${() => open('account', {})}>Toevoegen</button></div>
-      <div class="lijst">${accounts.map((a) => html`<${Row} key=${a.id} title=${a.name} sub=${a.checks.length ? `Gelijkgezet op ${dayName(a.checks[a.checks.length - 1].date, { day: 'numeric', month: 'long' })}` : 'Saldo nog niet ingevuld'} value=${a.checks.length ? eur(L.balance(S, a.id, today)) : '—'} onClick=${() => open('account', { id: a.id })} />`)}
+      <div class="lijst">${accounts.map((a) => html`<${Row} key=${a.id} title=${a.name} sub=${a.checks.length ? `Gelijkgezet op ${dayName(a.checks[a.checks.length - 1].date, { day: 'numeric', month: 'long' })}` : 'Saldo nog niet ingevuld, telt vanaf € 0'} value=${eur(L.balance(S, a.id, today))} onClick=${() => open('account', { id: a.id })} />`)}
         <${Row} title="Vermogen" sub=${totals.get || totals.owe ? 'Met wat je nog krijgt of terugbetaalt' : null} value=${eur(L.netWorth(S, today))} /></div>
       ${accounts.length > 1 && html`<button class="link" onClick=${() => open('move', {})}>Geld verplaatsen</button>`}
       <div class="kop"><h3>App</h3></div>
@@ -89,7 +89,7 @@ export function PlanSheet({ id, type: newType }) {
       if (changed) {
         if (v && v.to === v.from) p.versions = p.versions.filter((x) => x.from !== v.from);
         if (startsNext || once) p.versions = p.versions.filter((x) => x.from < from);
-        L.setVersion(p, from, { cents, day: d, acc, est, ...(once ? { to: from } : {}) });
+        L.setVersion(p, from, { cents, day: d, acc, est, ...(once ? { to: from } : w && w.to === w.from ? { to: undefined } : {}) });
       }
       p.ex = { ...p.ex };
       if (from !== month) return;

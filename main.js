@@ -49,7 +49,7 @@ function NowView() {
   const rows = L.categoryTotals(S, w.month), soon = L.upcoming(S, today);
   const most = Math.max(1, ...rows.map((r) => r.spent));
   const note = w.short > 0 ? `In ${name} is er ${eur(w.short)} meer gepland en uitgegeven dan er binnenkomt.`
-    : w.over > 0 ? (w.lastWeek ? `Deze maand ging er ${eur(w.over)} meer uit dan gepland.` : `De ${eur(w.over)} extra is verdeeld over de rest van de maand.`)
+    : w.over > 0 ? `De ${eur(w.over)} extra is verdeeld over de rest van de maand.`
       : `tot en met ${dayName(end)}${w.plan.estimated ? ', met geschat loon' : ''}`;
   return html`<header class="top"><h1 class="sr">Nu</h1><${Ring} w=${w} onClick=${() => open('calc', {})} />
       <p class="ring-note">${note}</p>
@@ -150,18 +150,18 @@ function YearSheet({ year: start }) {
   const { S, today, open, close } = useContext(App);
   const now = today.slice(0, 4), oldest = S.tx.reduce((y, t) => (t.date.slice(0, 4) < y ? t.date.slice(0, 4) : y), now);
   const [year, setYear] = useState(start || now);
-  const y = L.yearOverview(S, year, today), most = Math.max(1, ...y.sums), top = Math.max(1, ...y.cats.map((r) => r.spent));
+  const y = L.yearOverview(S, year, today), most = Math.max(1, ...y.sums), top = Math.max(1, ...y.cats.map((r) => r.spent)), gross = y.cats.reduce((s, r) => s + Math.max(0, r.spent), 0);
   const peak = y.sums.indexOf(Math.max(...y.sums));
   return html`<${Sheet} title="Jaaroverzicht" onClose=${close}>
     <div class="jaar-nav"><button aria-label="Vorig jaar" disabled=${year <= oldest} onClick=${() => setYear(String(+year - 1))}><${Icon} name="terug" /></button><b>${year}</b><button aria-label="Volgend jaar" disabled=${year >= now} onClick=${() => setYear(String(+year + 1))}><${Icon} name="verder" /></button></div>
-    ${y.total === 0 && !y.saved ? html`<div class="leeg">Niets genoteerd in ${year}.</div>` : html`
+    ${!y.cats.length && !y.saved ? html`<div class="leeg">Niets genoteerd in ${year}.</div>` : html`
     <div class="blok c-groen"><div class="num groot-num" style="margin-top:0">${eur(y.total)}</div><small>uitgegeven in ${year}${y.average ? `, gemiddeld ${eur(y.average)} per maand` : ''}</small>
       <div class="trend jaar" aria-hidden="true">${y.months.map((m, i) => html`<div key=${m} class=${m === L.monthOf(today) ? 'nu' : ''}><i style=${`height:${Math.max(4, y.sums[i] / most * 90)}px`}></i>${dayName(m + '-01', { month: 'narrow' })}</div>`)}</div>
       ${y.sums[peak] > 0 && html`<small>Meeste in ${monthName(y.months[peak])}: ${eur(y.sums[peak])}</small>`}</div>
     ${y.saved > 0 && html`<div class="lijst" style="margin-bottom:14px"><${Row} title="Gespaard" value=${eur(y.saved)} /></div>`}
     <div class="kop"><h3>Per categorie</h3></div>
     ${y.cats.map((r) => html`<button key=${r.cat ? r.cat.id : 'geen'} class=${'cat c-' + (r.cat ? r.cat.color : 'steen')} onClick=${() => open('cat', { id: r.cat ? r.cat.id : null })}><i style=${`width:${Math.max(0, r.spent / top * 100)}%`}></i>
-      <${CatIcon} cat=${r.cat} /><span class="cat-name">${r.cat ? r.cat.name : 'Zonder categorie'}<small>${Math.round(r.spent / Math.max(1, y.total) * 100)}% van het jaar</small></span><span class="num">${eur(r.spent)}</span></button>`)}`}
+      <${CatIcon} cat=${r.cat} /><span class="cat-name">${r.cat ? r.cat.name : 'Zonder categorie'}<small>${r.spent < 0 ? 'Meer terugbetaald dan uitgegeven' : `${Math.round(r.spent / gross * 100)}% van het jaar`}</small></span><span class="num">${eur(r.spent)}</span></button>`)}`}
   <//>`;
 }
 

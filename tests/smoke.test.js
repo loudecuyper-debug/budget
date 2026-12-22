@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import * as L from '../logic.js';
-import { account, plan, state } from './helpers.js';
+import { account, plan, state, tx } from './helpers.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const today = L.iso(new Date()), month = L.monthOf(today), next = L.shiftMonth(month, 1);
@@ -65,7 +65,7 @@ test('uitgave noteren via de toetsen komt in de opslag', async () => {
   assert.deepStrictEqual([t.kind, t.cents, t.note, t.date], ['out', 1250, 'Boek', today]);
 });
 
-test('BUG 1 in de app: gestopte kost aanpassen laat ze gestopt', async () => {
+test('in de app: gestopte kost aanpassen laat ze gestopt', async () => {
   const huur = { ...plan('cost', 60000), name: 'Huur' };
   huur.versions[0].from = L.shiftMonth(month, -3);
   L.endPlan(huur, next);
@@ -77,7 +77,7 @@ test('BUG 1 in de app: gestopte kost aanpassen laat ze gestopt', async () => {
   assert.strictEqual(L.monthPlan(a.state(), next).cost, 0);
 });
 
-test('BUG 2 in de app: geld verplaatsen naar Cash laat het vermogen gelijk', async () => {
+test('in de app: geld verplaatsen naar Cash laat het vermogen gelijk', async () => {
   const S = state({ accounts: [account('zicht', 100000, today), account('cash', null)], lastBackup: today });
   S.accounts[0].checks[0].at = '2000-01-01T00:00:00.000Z';
   const a = await boot(S);
@@ -86,4 +86,13 @@ test('BUG 2 in de app: geld verplaatsen naar Cash laat het vermogen gelijk', asy
   await a.click('Verplaats');
   assert.strictEqual(a.state().tx.length, 1);
   assert.strictEqual(L.netWorth(a.state(), today), 100000);
+});
+
+test('in de app: jaaroverzicht toont een losse terugbetaling', async () => {
+  const S = state({ lastBackup: today });
+  S.tx = [tx('out', 10000, today, { catId: S.cats[0].id }), tx('refund', 4000, today)];
+  const a = await boot(S);
+  await a.click('Uitgaven'); await a.click('Jaaroverzicht');
+  assert.match(a.text(), /Meer terugbetaald dan uitgegeven/);
+  assert.match(a.text(), /100% van het jaar/);
 });
