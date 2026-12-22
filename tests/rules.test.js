@@ -1,0 +1,138 @@
+// Unit tests voor de rekenregels in logic.js en migrate.js. Deze horen altijd te slagen.
+import test from 'node:test';
+import assert from 'node:assert';
+import * as L from '../logic.js';
+import * as M from '../migrate.js';
+import { NOW, TODAY, account, old, plan, state, tx } from './helpers.js';
+
+const convert = (d, change = (q) => q) => M.convert(d, change(M.questions(d, TODAY)), TODAY, NOW);
+
+test('parseAmount: komma, punt, duizendtallen en onzin', () => {
+  for (const [text, cents] of [['12,5', 1250], ['12.50', 1250], ['1.250', 125000], ['1.250,50', 125050], ['-5', -500], ['', null], ['abc', null], ['1,234', null]]) assert.strictEqual(L.parseAmount(text), cents, text);
+});
+
+test('datums: schrikkeljaar, jaarwissel en zomeruur', () => {
+  assert.strictEqual(L.daysIn('2028-02'), 29);
+  assert.strictEqual(L.shiftMonth('2026-12', 1), '2027-01');
+  assert.strictEqual(L.shiftDay('2026-12-31', 1), '2027-01-01');
+  assert.strictEqual(L.daysBetween('2026-03-28', '2026-03-30'), 2);
+  assert.strictEqual(L.onDay('2027-02', 31), '2027-02-28');
+});
+
+test('weken: 600 maanden zonder gat of overlap, nooit korter dan 3 dagen', () => {
+  for (let k = 0; k < 600; k++) {
+    const m = L.shiftMonth('2000-01', k);
+    let prev = 0;
+    for (const w of L.weeksOf(m)) { assert.strictEqual(w.start, prev + 1, m); assert.ok(w.end - w.start >= 2, m); prev = w.end; }
+    assert.strictEqual(prev, L.daysIn(m), m);
+  }
+});
+
+test('weekbudgetten: wie elke week alles opdoet, komt op 0 uit', () => {
+  for (let k = 0; k < 60; k++) {
+    const m = L.shiftMonth('2026-01', k), S = state({ plan: [plan('income', 98765)] });
+    for (const w of L.weeksOf(m)) S.tx.push(tx('out', L.weekStatus(S, L.onDay(m, w.end)).budget, L.onDay(m, w.end)));
+    assert.strictEqual(L.spentUntil(S, m), 98765, m);
+  }
+});
+
+test('maandwissel: elke maand begint met een eigen budget', () => {
+  const S = state({ plan: [plan('income', 31000)], tx: [tx('out', 30000, '2026-12-31')] });
+  assert.strictEqual(L.weekStatus(S, '2027-01-01').pool, 31000);
+  assert.strictEqual(L.weekStatus(S, '2026-12-31').left, 1000);
+});
+
+test('plan: latere wijziging blijft staan, vroeger verandert niet', () => {
+  const p = plan('cost', 5000);
+  L.setVersion(p, '2027-02', { cents: 7000, day: 1 });
+  L.setVersion(p, '2026-12', { cents: 6000, day: 1 });
+  assert.deepStrictEqual(['2026-11', '2026-12', '2027-01', '2027-02'].map((m) => L.versionAt(p, m).cents), [5000, 6000, 6000, 7000]);
+});
+
+test('geschat loon: wat binnenkomt vervangt de schatting pas als de maand afgesloten is', () => {
+  const p = plan('income', 60000); p.versions[0].est = true;
+  const S = state({ plan: [p], tx: [tx('in', 20000, '2026-12-10', { planId: p.id })] });
+  assert.strictEqual(L.monthPlan(S, '2026-12').income, 60000);
+  p.closed = { '2026-12': true };
+  assert.strictEqual(L.monthPlan(S, '2026-12').income, 20000);
+  const [t] = S.tx.splice(0);
+  L.reopen(S, t);
+  assert.strictEqual(L.monthPlan(S, '2026-12').income, 60000, 'na verwijderen telt de schatting weer');
+});
+
+test('saldo: elke soort notitie gaat de juiste kant op', () => {
+  const S = state({ loans: [{ id: 'l', dir: 'lent', name: 'Sam' }] });
+  const d = '2026-12-10';
+  S.tx = [tx('out', 1000, d), tx('refund', 300, d), tx('in', 5000, d), tx('deposit', 2000, d), tx('save', 700, d, { toAcc: 'spaar' }), tx('move', 100, d, { toAcc: 'spaar' }),
+    tx('loan', 400, d, { loanId: 'l', flow: 'out' }), tx('loan', 150, d, { loanId: 'l', flow: 'in' }), tx('out', 9999, d, { noBal: true })];
+  assert.strictEqual(L.balance(S, 'zicht', TODAY), 100000 - 1000 + 300 + 5000 - 2000 - 700 - 100 - 400 + 150);
+  assert.strictEqual(L.balance(S, 'spaar', TODAY), 800);
+});
+
+test('saldo: ijkpunt telt eerdere notities niet nog eens', () => {
+  const S = state({ accounts: [account('zicht', 100000, '2026-12-10')] });
+  S.tx = [tx('out', 1000, '2026-12-09'), tx('out', 200, '2026-12-10', { created: '2026-12-10T07:00:00.000Z' }), tx('out', 30, '2026-12-10', { created: '2026-12-10T09:00:00.000Z' })];
+  assert.strictEqual(L.balance(S, 'zicht', TODAY), 99970);
+});
+
+test('saldo: vaste kosten over de jaarwissel, elk op hun dag en maar een keer', () => {
+  const p = plan('cost', 1500); p.versions[0].day = 31;
+  const S = state({ plan: [p] });
+  assert.strictEqual(L.balance(S, 'zicht', '2026-12-30'), 100000);
+  assert.strictEqual(L.balance(S, 'zicht', '2026-12-31'), 98500);
+  assert.strictEqual(L.balance(S, 'zicht', '2027-02-28'), 95500);
+  S.tx.push(tx('out', 1700, '2026-12-31', { planId: p.id }));
+  assert.strictEqual(L.balance(S, 'zicht', '2027-02-28'), 95300, 'genoteerd bedrag vervangt het geplande');
+});
+
+test('leningen: open bedrag, vermogen gelijk en weekbedrag onaangeroerd', () => {
+  for (const [dir, start, back] of [['lent', 'out', 'in'], ['borrowed', 'in', 'out']]) {
+    const S = state({ loans: [{ id: 'l', dir, name: 'Sam' }] });
+    S.tx = [tx('loan', 5000, '2026-12-10', { loanId: 'l', flow: start }), tx('loan', 2000, '2026-12-12', { loanId: 'l', flow: back })];
+    assert.strictEqual(L.loanOpen(S, S.loans[0]), 3000);
+    assert.strictEqual(L.netWorth(S, TODAY), 100000);
+    assert.strictEqual(L.spentUntil(S, '2026-12'), 0);
+    assert.strictEqual(L.weekStatus(S, TODAY).pool, 0);
+  }
+});
+
+test('terugbetaling verlaagt de categorie en de maand, vaste kosten tellen niet mee', () => {
+  const S = state(); const catId = S.cats[0].id;
+  S.tx = [tx('out', 5000, '2026-12-10', { catId }), tx('refund', 2000, '2026-12-11', { catId }), tx('out', 900, '2026-12-11', { catId, planId: 'x' })];
+  assert.strictEqual(L.categoryTotals(S, '2026-12')[0].spent, 3000);
+  assert.strictEqual(L.spentUntil(S, '2026-12'), 3000);
+});
+
+test('jaaroverzicht: enkel het gekozen jaar', () => {
+  const S = state({ tx: [tx('out', 1000, '2026-12-31'), tx('out', 2000, '2027-01-01'), tx('save', 500, '2026-12-31', { goalId: 'g' })] });
+  const y = L.yearOverview(S, '2026', '2027-01-02');
+  assert.deepStrictEqual([y.total, y.saved, y.sums[11]], [1000, 500, 1000]);
+  assert.strictEqual(L.yearOverview(S, '2027', '2027-01-02').total, 2000);
+});
+
+test('import: zelfde maandrest en saldo als de oude app', () => {
+  const d = old({
+    incomes: [{ id: 'i', name: 'Wasbar', amount: 600.1 }], fixed: [{ id: 'f', name: 'Huur', amount: 450 }], goals: [{ id: 'g', name: 'Reis', target: 500 }],
+    recurring: [{ id: 'r', name: 'Netflix', amount: 14.99, day: 5 }],
+    tx: [{ id: '1', amount: 14.99, note: 'Netflix', date: '2026-12-05', kind: 'out', rec: true, rid: 'r', ts: 1 }, { id: '2', amount: 20.35, envId: 'e1', date: '2026-12-06', ts: 2 },
+      { id: '3', amount: 50, goalId: 'g', accountId: 'r1', date: '2026-12-07', kind: 'save', ts: 3 }, { id: '4', amount: 35, date: '2026-12-08', kind: 'in', note: 'Verkoop', ts: 4 },
+      { id: '5', amount: 99.99, envId: 'e1', date: '2026-11-06', ts: 5 }],
+  });
+  const { state: S, skipped } = convert(d);
+  assert.strictEqual(skipped, 0);
+  assert.strictEqual(L.problem(S), null);
+  assert.strictEqual(L.monthPlan(S, '2026-12').free - L.spentUntil(S, '2026-12'), 60010 + 3500 - 45000 - 1499 - 2035 - 5000);
+  assert.strictEqual(L.balance(S, 'r1', TODAY), 100000 - 1499 - 2035 - 5000 + 3500 - 9999);
+  assert.strictEqual(L.goalSaved(S, 'g'), 5000);
+});
+
+test('import: heel oude back-up zonder rekeningen, soorten of ids', () => {
+  const { state: S } = convert({ envelopes: [{ name: 'Eten' }], tx: [{ amount: 5, date: '2026-12-01' }, { amount: 'x', date: '2026-12-01' }, { amount: 3, date: 'kapot' }] });
+  assert.strictEqual(L.problem(S), null);
+  assert.strictEqual(L.spentUntil(S, '2026-12'), 500);
+});
+
+test('import: notitie in de toekomst telt een keer, als eenmalige kost', () => {
+  const { state: S } = convert(old({ tx: [{ id: '1', amount: 60, date: '2027-01-05', kind: 'out', note: 'Concert' }] }));
+  assert.deepStrictEqual(['2026-12', '2027-01', '2027-02'].map((m) => L.monthPlan(S, m).cost), [0, 6000, 0]);
+});
