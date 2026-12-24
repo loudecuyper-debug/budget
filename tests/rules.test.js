@@ -112,7 +112,7 @@ test('jaaroverzicht: enkel het gekozen jaar', () => {
 
 test('import: zelfde maandrest en saldo als de oude app', () => {
   const d = old({
-    incomes: [{ id: 'i', name: 'Wasbar', amount: 600.1 }], fixed: [{ id: 'f', name: 'Huur', amount: 450 }], goals: [{ id: 'g', name: 'Reis', target: 500 }],
+    incomes: [{ id: 'i', name: 'Werk', amount: 600.1 }], fixed: [{ id: 'f', name: 'Huur', amount: 450 }], goals: [{ id: 'g', name: 'Reis', target: 500 }],
     recurring: [{ id: 'r', name: 'Netflix', amount: 14.99, day: 5 }],
     tx: [{ id: '1', amount: 14.99, note: 'Netflix', date: '2026-12-05', kind: 'out', rec: true, rid: 'r', ts: 1 }, { id: '2', amount: 20.35, envId: 'e1', date: '2026-12-06', ts: 2 },
       { id: '3', amount: 50, goalId: 'g', accountId: 'r1', date: '2026-12-07', kind: 'save', ts: 3 }, { id: '4', amount: 35, date: '2026-12-08', kind: 'in', note: 'Verkoop', ts: 4 },

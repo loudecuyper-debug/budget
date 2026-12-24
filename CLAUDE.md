@@ -1,6 +1,6 @@
 # Budget
 
-Persoonlijke budget-PWA van Louis voor zijn iPhone (Safari, "Zet op beginscherm"). Kernvraag: hoeveel kan ik deze week nog uitgeven? Live via GitHub Pages vanaf `main`: elke push naar `main` staat meteen op zijn telefoon.
+Persoonlijke budget-PWA voor de iPhone van de gebruiker (Safari, "Zet op beginscherm"). Kernvraag: hoeveel kan ik deze week nog uitgeven? Live via GitHub Pages vanaf `main`: elke push naar `main` staat meteen op de telefoon.
 
 ## Structuur
 Geen build-stap. Native ES-modules, Preact + htm uit `vendor/`. `index.html` is enkel een schil die `main.js` laadt.
@@ -45,8 +45,8 @@ Rekenwerk hoort in `logic.js`, niet in een scherm.
 Nieuwe rekenregel of bug: eerst een falende test, dan de code.
 
 ## Werkwijze
-- Eerst bevindingen of opties tonen, pas aanpassen na akkoord van Louis. Kleine diffs.
-- Push pas naar `main` als Louis dat vraagt.
+- Eerst bevindingen of opties tonen, pas aanpassen na akkoord van de gebruiker. Kleine diffs.
+- Push pas naar `main` als de gebruiker dat vraagt.
 - Verhoog `VERSION` in `sw.js` bij elke publicatie. Zet een nieuw bestand ook in `FILES`, anders werkt de app offline niet.
 - Schermtekst, commentaar en commits in het Nederlands (nl-BE), zonder em-dashes.
 - Kleuren via de CSS-variabelen in `style.css`, licht en donker allebei nakijken. Lettertypes: Bricolage Grotesque en Outfit.
