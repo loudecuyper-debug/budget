@@ -31,7 +31,13 @@ const PATHS = {
   wis: 'M9 6h11v12H9l-6-6ZM12 9.500l5 5M17 9.500l-5 5', zoek: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM16 16l4.500 4.500',
   in: 'M12 4v13M6 11.500l6 6 6-6M5 21h14', samen: 'M8.500 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20a6 6 0 0 1 12 0M16 4.300a3.500 3.500 0 0 1 0 6.400M18 14.300a6 6 0 0 1 3.500 5.700',
   spaar: 'M12 21V10M12 13c0-4 2.500-7 8-7 0 5-3 7-8 7ZM12 16c0-3-2-5.500-7.500-5.500C4.500 14 7 16 12 16Z', wissel: 'M4 8h15l-4-4M20 16H5l4 4',
+  ring: 'M12 3a9 9 0 1 1-9 9M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z', lijst: 'M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01',
+  plan: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z', uit: 'M12 20V7M6 12.500l6-6 6 6M5 3h14',
 };
+// Raadt een icoon uit de naam van een nieuwe categorie.
+const GUESS = [['cadeau', /cadeau|kado|kerst|verjaardag|gift/], ['kleding', /kle(ren|ding)|schoen|mode/], ['kar', /boodschap|winkel|supermarkt/], ['koffie', /koffie|caf|drank|drink/], ['eten', /eten|resto|lunch|snack|frituur/], ['trein', /vervoer|trein|bus|auto|benzine|tank|fiets|reis|vakantie/],
+  ['zorg', /zorg|dokter|apothe|gezond|sport|kapper|tandarts/], ['huis', /huis|kot|wonen|meubel|tuin/], ['boek', /boek|school|studie|cursus/], ['spel', /spel|game|vrije tijd|hobby|film|concert|uitgaan/]];
+export const guessIcon = (name) => (GUESS.find(([, re]) => re.test(name.toLowerCase())) || ['label'])[0];
 export const CAT_ICONS = ['kar', 'eten', 'spel', 'trein', 'kleding', 'zorg', 'cadeau', 'huis', 'boek', 'koffie', 'label'];
 export const Icon = ({ name, size = 22 }) => html`<svg class="icon" width=${size} height=${size} viewBox="0 0 24 24" aria-hidden="true"><path d=${PATHS[name] || PATHS.label} /></svg>`;
 export const CatIcon = ({ cat, size }) => (cat && cat.emoji ? html`<span class="emoji" aria-hidden="true">${cat.emoji}</span>` : html`<${Icon} name=${cat ? cat.icon : 'label'} size=${size} />`);

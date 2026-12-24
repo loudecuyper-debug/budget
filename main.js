@@ -98,7 +98,7 @@ function TxRow({ t }) {
     save: [goal ? goal.name : 'Sparen', { icon: 'spaar' }], move: [`${acc(t.acc)} naar ${acc(t.toAcc)}`, { icon: 'wissel' }],
     loan: [loan ? loan.name : 'Lening', { icon: 'wissel' }],
   }[t.kind];
-  const extra = [t.note ? info[0] : t.kind === 'save' ? 'Gespaard' : t.kind === 'move' ? 'Verplaatst' : t.kind === 'deposit' ? 'Storting' : t.kind === 'loan' ? L.loanLabel(loan, t) : null, t.planId && t.kind === 'out' && cat ? 'Vaste kost' : null, t.spread ? 'Uitgesmeerd' : null].filter(Boolean).join(' · ');
+  const extra = [t.note ? info[0] : t.kind === 'refund' && cat ? cat.name : t.kind === 'save' ? 'Gespaard' : t.kind === 'move' ? 'Verplaatst' : t.kind === 'deposit' ? 'Storting' : t.kind === 'loan' ? L.loanLabel(loan, t) : null, t.planId && t.kind === 'out' && cat ? 'Vaste kost' : null, t.spread ? 'Uitgesmeerd' : null].filter(Boolean).join(' · ');
   return html`<${Row} title=${t.note || info[0]} sub=${extra} value=${(t.kind === 'in' || t.kind === 'refund' || (t.kind === 'loan' && t.flow === 'in') ? '+ ' : '') + eur(t.cents)} icon=${html`<${CatIcon} cat=${info[1]} size=${20} />`} color=${cat ? cat.color : 'steen'}
     onClick=${() => (t.kind === 'loan' ? open('loan', { id: t.loanId }) : open(t.kind === 'move' ? 'move' : 'add', { tx: t }))} />`;
 }
@@ -167,7 +167,7 @@ function YearSheet({ year: start }) {
 
 // ---------- geheel ----------
 const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, year: YearSheet, plan: PlanSheet, goal: GoalSheet, catEdit: CatEditSheet, loan: LoanSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
-const TABS = [['nu', 'Nu', NowView], ['uit', 'Uitgaven', SpendView], ['leen', 'Geleend', LoanView], ['plan', 'Plan', PlanView]];
+const TABS = [['nu', 'Nu', NowView, 'ring'], ['uit', 'Uitgaven', SpendView, 'lijst'], ['leen', 'Geleend', LoanView, 'wissel'], ['plan', 'Plan', PlanView, 'plan']];
 
 function Root() {
   const [, tick] = useState(0);
@@ -208,7 +208,7 @@ function Root() {
     ${store.notices.save && html`<div class="balk" role="alert">Bewaren lukt niet op dit toestel. Maak nu een back-up via Plan en sluit de app nog niet.</div>`}
     ${store.notices.load && html`<div class="balk" role="alert">${store.notices.load === 'vorige' ? 'De laatste gegevens waren beschadigd. Je ziet de vorige bewaarde versie.' : 'De bewaarde gegevens zijn niet leesbaar. Ze zijn apart gezet en niet gewist. Open je laatste back-up.'} <button class="link" onClick=${() => { store.notices.load = null; tick((n) => n + 1); }}>Begrepen</button></div>`}
     ${S.ready ? html`<${View} key=${tab} />
-      <nav class="nav" aria-label="Hoofdmenu">${TABS.map(([id, name]) => html`<button key=${id} class="tab" aria-current=${id === tab ? 'page' : null} onClick=${() => go(id)}>${name}</button>`)}
+      <nav class="nav" aria-label="Hoofdmenu">${TABS.map(([id, name, , icon]) => html`<button key=${id} class="tab" aria-current=${id === tab ? 'page' : null} onClick=${() => go(id)}><${Icon} name=${icon} size=${22} />${name}</button>`)}
         <button class="plus" aria-label="Noteren" onClick=${() => ctx.open('add', {})}><${Icon} name="plus" size=${26} /></button></nav>` : html`<${Welcome} />`}
     ${sheets.map((s) => html`<${SHEETS[s.name]} key=${s.key} ...${s.props} />`)}
     ${sheets.length === 0 && bar}

@@ -2,7 +2,7 @@
 import { html, useContext, useState } from './vendor/preact-htm.js';
 import * as L from './logic.js';
 import { App } from './context.js';
-import { BAD, CAT_ICONS, CatIcon, Field, Icon, Money, Row, Segments, Sheet, Switch, badAmount, dayName, eur, monthName } from './parts.js';
+import { BAD, CAT_ICONS, CatIcon, Field, Icon, Money, Row, Segments, Sheet, Switch, badAmount, dayName, eur, guessIcon, monthName } from './parts.js';
 
 // De versie van deze maand, of anders de eerstvolgende die nog komt.
 const later = (item, month) => item.versions.filter((v) => v.from > month).sort((a, b) => (a.from < b.from ? -1 : 1))[0] || null;
@@ -34,14 +34,14 @@ export function PlanView() {
     <main class="panel">
       ${group('income', 'Inkomen', true)}
       ${group('cost', 'Vaste kosten', true)}
-      ${group('deposit', 'Gemeenschappelijke rekening', !hasDeposit)}
+      ${group('deposit', 'Storting', !hasDeposit)}
       <div class="kop"><h3>Sparen</h3><button class="link" onClick=${() => open('goal', {})}>Toevoegen</button></div>
       ${goals.length ? html`<div class="lijst">${goals.map((g) => { const saved = L.goalSaved(S, g.id); return html`<button key=${g.id} class="row" onClick=${() => open('goal', { id: g.id })}><span class="row-main"><b>${g.name}</b><small>${eur(saved)}${g.target > 0 ? ` van ${eur(g.target)}` : ' gespaard'}</small>${g.target > 0 && html`<span class="voort" style="display:block"><i style=${`width:${Math.min(100, saved / g.target * 100)}%`}></i></span>`}</span></button>`; })}</div>` : html`<div class="leeg">Nog geen spaardoel</div>`}
       <div class="kop"><h3>Categorieën</h3><button class="link" onClick=${() => open('catEdit', {})}>Toevoegen</button></div>
       <div class="lijst">${cats.map((c) => { const limit = L.limitAt(c, month); return html`<${Row} key=${c.id} title=${c.name} icon=${html`<${CatIcon} cat=${c} size=${20} />`} color=${c.color} sub=${limit == null ? null : `Limiet ${eur(limit)} per maand`} onClick=${() => open('catEdit', { id: c.id })} />`; })}</div>
       <div class="kop"><h3>Rekeningen</h3><button class="link" onClick=${() => open('account', {})}>Toevoegen</button></div>
       <div class="lijst">${accounts.map((a) => html`<${Row} key=${a.id} title=${a.name} sub=${a.checks.length ? `Gelijkgezet op ${dayName(a.checks[a.checks.length - 1].date, { day: 'numeric', month: 'long' })}` : 'Saldo nog niet ingevuld, telt vanaf € 0'} value=${eur(L.balance(S, a.id, today))} onClick=${() => open('account', { id: a.id })} />`)}
-        <${Row} title="Vermogen" sub=${totals.get || totals.owe ? 'Met wat je nog krijgt of terugbetaalt' : null} value=${eur(L.netWorth(S, today))} /></div>
+        <div class="row totaal"><span class="row-main"><b>Vermogen</b>${(totals.get > 0 || totals.owe > 0) && html`<small>Met wat je nog krijgt of terugbetaalt</small>`}</span><span class="row-val">${eur(L.netWorth(S, today))}</span></div></div>
       ${accounts.length > 1 && html`<button class="link" onClick=${() => open('move', {})}>Geld verplaatsen</button>`}
       <div class="kop"><h3>App</h3></div>
       <div class="lijst"><${Row} title="Back-up" sub=${backupDays < 1 ? 'Laatste: vandaag' : `Laatste: ${backupDays} ${backupDays === 1 ? 'dag' : 'dagen'} geleden`} onClick=${() => open('backup', {})} /></div>
@@ -159,10 +159,10 @@ export function CatEditSheet({ id, onDone }) {
   const month = L.monthOf(today), cat = S.cats.find((c) => c.id === id);
   const [name, setName] = useState(cat ? cat.name : '');
   const [color, setColor] = useState(cat ? cat.color : L.COLORS[S.cats.length % L.COLORS.length]);
-  const [icon, setIcon] = useState(cat ? (cat.emoji ? 'emoji' : cat.icon) : 'label');
+  const [icon, setIcon] = useState(cat ? (cat.emoji ? 'emoji' : cat.icon) : null);
   const [limit, setLimit] = useState(cat ? L.limitAt(cat, month) : null);
   const [err, setErr] = useState('');
-  const full = L.limitCount(S, month, id) >= L.MAX_LIMITS;
+  const full = L.limitCount(S, month, id) >= L.MAX_LIMITS, shown = icon || guessIcon(name);
   const save = () => {
     if (badAmount()) return setErr(BAD);
     if (!name.trim()) return setErr('Geef een naam.');
@@ -171,7 +171,7 @@ export function CatEditSheet({ id, onDone }) {
       let c = s.cats.find((x) => x.id === id);
       if (!c) { c = { id: L.uid(), limits: [] }; s.cats.push(c); made = c.id; }
       Object.assign(c, { name: name.trim(), color });
-      if (icon !== 'emoji') { c.icon = icon; delete c.emoji; }
+      if (icon !== 'emoji') { c.icon = shown; delete c.emoji; }
       const l = limit || null;
       if (l !== L.limitAt(c, month)) L.setLimit(c, month, l);
     }, 'Bewaard');
@@ -179,8 +179,8 @@ export function CatEditSheet({ id, onDone }) {
   };
   return html`<${Sheet} title=${cat ? 'Categorie' : 'Nieuwe categorie'} onClose=${close}>
     <${Field} label="Naam"><input value=${name} maxlength="30" autocomplete="off" onInput=${(e) => setName(e.target.value)} /><//>
-    <div class="chips kleuren" role="group" aria-label="Kleur">${L.COLORS.map((c) => html`<button key=${c} class=${'c-' + c} aria-label=${c} aria-pressed=${c === color} onClick=${() => setColor(c)}></button>`)}</div>
-    <div class="chips kleuren icoontjes" role="group" aria-label="Icoon">${cat && cat.emoji && html`<button aria-label="Huidige emoji" aria-pressed=${icon === 'emoji'} onClick=${() => setIcon('emoji')}><span class="emoji">${cat.emoji}</span></button>`}${CAT_ICONS.map((i) => html`<button key=${i} aria-label=${i} aria-pressed=${i === icon} onClick=${() => setIcon(i)}><${Icon} name=${i} /></button>`)}</div>
+    <div class="label">Kleur</div><div class="kleuren" role="group" aria-label="Kleur">${L.COLORS.map((c) => html`<button key=${c} class=${'c-' + c} aria-label=${c} aria-pressed=${c === color} onClick=${() => setColor(c)}></button>`)}</div>
+    <div class="label">Icoon</div><div class=${'kleuren icoontjes c-' + color} role="group" aria-label="Icoon">${cat && cat.emoji && html`<button aria-label="Huidige emoji" aria-pressed=${icon === 'emoji'} onClick=${() => setIcon('emoji')}><span class="emoji">${cat.emoji}</span></button>`}${CAT_ICONS.map((i) => html`<button key=${i} aria-label=${i} aria-pressed=${i === shown} onClick=${() => setIcon(i)}><${Icon} name=${i} /></button>`)}</div>
     ${full && limit == null ? html`<p class="uitleg" style="margin-bottom:12px">Je hebt al ${L.MAX_LIMITS} limieten. Haal er eerst een weg om hier een limiet te zetten.</p>`
       : html`<${Money} label="Limiet per maand, niet verplicht" value=${limit} onChange=${setLimit} hint="Leeg = geen limiet. Je weekbedrag blijft de grens." />`}
     <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>Bewaar</button>
@@ -246,7 +246,9 @@ export function LoanView() {
   const { S, open } = useContext(App);
   const all = (S.loans || []).map((l) => ({ l, open: L.loanOpen(S, l) })), t = L.loanTotals(S);
   const get = all.filter((x) => x.open > 0 && x.l.dir === 'lent'), owe = all.filter((x) => x.open > 0 && x.l.dir === 'borrowed'), done = all.filter((x) => x.open <= 0);
-  const list = (items, sign) => html`<div class="lijst">${items.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} value=${sign + eur(x.open)} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>`;
+  const since = (id) => S.tx.reduce((d, t) => (t.kind === 'loan' && t.loanId === id && (!d || t.date < d) ? t.date : d), '');
+  const badge = (l) => html`<${Icon} name=${l.dir === 'lent' ? 'uit' : 'in'} size=${20} />`, kleur = (l) => (l.dir === 'lent' ? 'groen' : 'oker');
+  const list = (items, sign) => html`<div class="lijst">${items.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} icon=${badge(x.l)} color=${kleur(x.l)} sub=${since(x.l.id) ? `Sinds ${dayName(since(x.l.id), { day: 'numeric', month: 'long' })}` : null} value=${sign + eur(x.open)} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>`;
   return html`<header class="top"><h1>Geleend</h1>
       <div class="twee leen-top"><div><div class="num groot-num">${eur(t.get)}</div><small>krijg je nog terug</small></div><div><div class="num groot-num">${eur(t.owe)}</div><small>betaal je nog terug</small></div></div></header>
     <main class="panel">
@@ -254,7 +256,7 @@ export function LoanView() {
       ${!get.length && !owe.length && html`<div class="leeg" style="margin-top:14px">Niemand is je iets schuldig, en jij niemand.</div>`}
       ${get.length > 0 && html`<div class="kop"><h3>Krijg je nog terug</h3></div>${list(get, '+ ')}`}
       ${owe.length > 0 && html`<div class="kop"><h3>Betaal je nog terug</h3></div>${list(owe, '− ')}`}
-      ${done.length > 0 && html`<div class="kop"><h3>Afgerond</h3></div><div class="lijst">${done.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} sub=${x.l.dir === 'lent' ? 'Uitgeleend, terugbetaald' : 'Geleend, terugbetaald'} muted=${true} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>`}
+      ${done.length > 0 && html`<div class="kop"><h3>Afgerond</h3></div><div class="lijst">${done.map((x) => html`<${Row} key=${x.l.id} title=${x.l.name} icon=${badge(x.l)} sub=${x.l.dir === 'lent' ? 'Uitgeleend, terugbetaald' : 'Geleend, terugbetaald'} muted=${true} onClick=${() => open('loan', { id: x.l.id })} />`)}</div>`}
       <p class="uitleg">Lenen telt niet als uitgave en verandert je weekbedrag niet. Je saldo en vermogen rekenen het wel mee.</p>
     </main>`;
 }
@@ -292,16 +294,18 @@ export function LoanSheet({ id }) {
     if (act((s) => { s.tx = s.tx.filter((t) => t.id !== txId); if (last) s.loans = s.loans.filter((l) => l.id !== id); }, last ? 'Lening verwijderd' : 'Verwijderd')) { setPick(null); if (last) close(); }
   };
   const remove = () => { if (act((s) => { s.loans = s.loans.filter((l) => l.id !== id); s.tx = s.tx.filter((t) => !(t.kind === 'loan' && t.loanId === id)); }, 'Verwijderd')) close(); };
+  const who = html`<${Field} label=${lent ? 'Aan wie' : 'Van wie'}><input value=${name} maxlength="40" autocomplete="off" placeholder=${lent ? 'Bv. Sam, etentje' : 'Bv. mama'} onInput=${(e) => setName(e.target.value)} /><//>`;
   return html`<${Sheet} title=${loan ? loan.name : 'Geleend of uitgeleend'} onClose=${close}>
     ${loan ? html`<div class="blok"><div class="num groot-num" style="margin-top:0">${eur(Math.max(0, open))}</div><small>${open <= 0 ? 'Helemaal terugbetaald' : lent ? `krijg je nog terug van ${loan.name}` : `betaal je nog terug aan ${loan.name}`}${open < 0 ? `, ${eur(-open)} te veel` : ''}</small></div>`
       : html`<${Segments} label="Richting" value=${dir} onChange=${setDir} options=${[['lent', 'Ik leende uit'], ['borrowed', 'Ik leende']]} />`}
-    <${Field} label=${lent ? 'Aan wie' : 'Van wie'}><input value=${name} maxlength="40" autocomplete="off" placeholder=${lent ? 'Bv. Sam, etentje' : 'Bv. mama'} onInput=${(e) => setName(e.target.value)} /><//>
+    ${!loan && who}
     ${(!loan || open > 0) && html`<${Money} label=${loan ? 'Terugbetaald, niet verplicht' : 'Bedrag'} value=${cents} onChange=${setCents} hint=${loan ? `Nog open: ${eur(open)}` : 'Telt niet als uitgave en verandert je weekbedrag niet.'} />`}
     <div class="twee"><${Field} label="Datum"><input type="date" value=${date} max=${today} onInput=${(e) => setDate(e.target.value)} /><//>
       <${Field} label="Rekening"><select value=${acc} onChange=${(e) => setAcc(e.target.value)}>${S.accounts.filter((a) => !a.archived).map((a) => html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}</select><//></div>
     <${Switch} label="Ging via mijn rekening" hint="Uit als het cash was of iemand anders betaalde." on=${viaAcc} onChange=${setViaAcc} />
+    ${loan && who}
     <div class="fout" role="alert">${err}</div><button class="knop" onClick=${save}>${loan && cents ? 'Terugbetaling bewaren' : 'Bewaar'}</button>
-    ${moves.length > 0 && html`<div class="kop"><h3>Geschiedenis</h3></div><div class="lijst">${moves.map((t) => html`<${Row} key=${t.id} title=${L.loanLabel(loan, t)} sub=${dayName(t.date, { day: 'numeric', month: 'long', year: 'numeric' }) + (pick === t.id ? '' : ' · tik om te verwijderen')} value=${(t.flow === 'in' ? '+ ' : '− ') + eur(t.cents)} onClick=${() => setPick(pick === t.id ? null : t.id)} />${pick === t.id && html`<button key=${'x' + t.id} class="knop kaal" onClick=${() => removeOne(t.id)}>${moves.length === 1 ? 'Verwijderen, met de hele lening' : 'Deze regel verwijderen'}</button>`}`)}</div>`}
-    ${loan && html`<button class="knop kaal" onClick=${remove}>Verwijderen</button>`}
+    ${moves.length > 0 && html`<div class="kop"><h3>Geschiedenis</h3><small>Tik om te verwijderen</small></div><div class="lijst">${moves.map((t) => html`<${Row} key=${t.id} title=${L.loanLabel(loan, t)} sub=${dayName(t.date, { day: 'numeric', month: 'long', year: 'numeric' })} value=${(t.flow === 'in' ? '+ ' : '− ') + eur(t.cents)} onClick=${() => setPick(pick === t.id ? null : t.id)} />${pick === t.id && html`<button key=${'x' + t.id} class="knop kaal" onClick=${() => removeOne(t.id)}>${moves.length === 1 ? 'Verwijderen, met de hele lening' : 'Deze regel verwijderen'}</button>`}`)}</div>`}
+    ${loan && html`<button class="knop kaal" onClick=${remove}>Hele lening verwijderen</button>`}
   <//>`;
 }

@@ -31,7 +31,7 @@ small{font-size:13px;color:var(--mut);font-weight:400}
 
 .top{background:var(--top);color:var(--top-ink);padding:calc(env(safe-area-inset-top) + 18px) 20px 22px}
 .top small{color:var(--top-mut)}
-.panel{flex:1;background:var(--bg);border-radius:30px 30px 0 0;padding:22px 16px calc(env(safe-area-inset-bottom) + 116px)}
+.panel{flex:1;background:var(--bg);border-radius:30px 30px 0 0;padding:22px 16px calc(env(safe-area-inset-bottom) + 112px)}
 
 .ring{position:relative;display:block;width:224px;height:224px;margin:0 auto;border-radius:50%;text-align:center}
 .ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
@@ -52,7 +52,7 @@ small{font-size:13px;color:var(--mut);font-weight:400}
 .prompt button{min-height:44px;padding:0 16px;border-radius:14px;font-weight:600;border:1.5px solid currentColor}
 .prompt button.vol{background:var(--oker);color:var(--oker-bg);border-color:var(--oker)}
 .prompt button.kaal{border-color:transparent;padding:0 8px}
-.kop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 4px 12px}
+.kop{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:28px;margin:0 4px 10px}.kop .link{margin:-8px -6px}
 .kop:not(:first-child){margin-top:26px}
 
 .cat{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 16px 8px 14px;border-radius:18px;background:var(--vlak);margin-bottom:8px;overflow:hidden}
@@ -76,13 +76,13 @@ button.row:active,.cat:active{opacity:.75}
 .uitleg{color:var(--mut);font-size:14px;margin:10px 4px 0}
 .warn{color:var(--oker)!important}
 
-.nav{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);width:calc(100% - 28px);max-width:492px;height:68px;padding:0 9px 0 12px;border-radius:26px;background:var(--vlak);display:flex;align-items:center;box-shadow:0 6px 24px #0f201a33}
-.nav .tab{flex:1;height:52px;text-align:center;font-weight:600;font-size:15px;color:var(--mut);border-radius:16px}
+.nav{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);width:calc(100% - 28px);max-width:492px;height:72px;padding:0 10px 0 8px;border-radius:26px;background:var(--vlak);display:flex;align-items:center;box-shadow:0 6px 24px #0f201a33}
+.nav .tab{flex:1 1 0;min-width:0;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:600;font-size:12.5px;line-height:1.2;color:var(--mut);border-radius:16px}
 .nav .tab[aria-current=page]{color:var(--acc)}
 .plus{width:52px;height:52px;border-radius:18px;background:var(--geel);color:var(--geel-ink);display:grid;place-items:center;margin-left:6px}
 .plus:active{transform:scale(.94)}
 
-.toast{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 92px);width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:6px 8px 6px 18px;border-radius:18px;display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px}
+.toast{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:6px 8px 6px 18px;border-radius:18px;display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px}
 .toast button{font-weight:700;min-height:44px;padding:0 12px;text-decoration:underline}
 .balk{background:var(--oker-bg);color:var(--oker);padding:calc(env(safe-area-inset-top) + 12px) 18px 12px;font-size:14px}
 
@@ -129,8 +129,11 @@ button.row:active,.cat:active{opacity:.75}
 .zoek{position:relative;margin-bottom:8px}.zoek .icon{position:absolute;left:14px;top:14px;color:var(--mut)}.zoek input{padding-left:44px}
 .dagkop{margin:18px 4px 8px;font-weight:600;font-size:14px;color:var(--mut)}.dagkop:first-letter{text-transform:uppercase}
 .trend{display:flex;gap:8px;margin:8px 0 4px;text-align:center}.trend>div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;height:128px;font-size:12px;color:var(--mut)}.trend i{display:block;border-radius:8px;background:var(--k);margin:4px 0;min-height:4px}.trend .nu{color:var(--ink);font-weight:600}.trend .nu i{background:var(--ki)}
-.kleuren button{width:44px;height:44px;border-radius:15px;background:var(--k);color:var(--ki);display:grid;place-items:center;border:2.5px solid transparent}.kleuren button[aria-pressed=true]{border-color:var(--ki)}
-.icoontjes button{--k:var(--vlak);--ki:var(--ink)}
+.label{font-size:14px;font-weight:500;color:var(--mut);margin:0 4px 6px}
+.kleuren{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:14px}.kleuren.icoontjes{grid-template-columns:repeat(6,minmax(0,1fr))}
+.kleuren button{height:44px;border-radius:15px;background:var(--k);color:var(--ki);display:grid;place-items:center;border:2.5px solid transparent}.kleuren button[aria-pressed=true]{border-color:var(--ki)}
+.icoontjes button{background:var(--vlak);color:var(--ink)}.icoontjes button[aria-pressed=true]{background:var(--k);color:var(--ki)}
+.row.totaal{background:var(--vlak-2);border-top:0}.row.totaal b{font-weight:600}.row.totaal .row-val{font-weight:700;font-size:17px}
 .voort{height:8px;border-radius:9px;background:var(--vlak-2);margin-top:7px;overflow:hidden}.voort i{display:block;height:100%;background:var(--acc);border-radius:9px}
 .bar-limiet{height:12px;border-radius:9px;background:var(--vlak-2);overflow:hidden;margin:10px 0}.bar-limiet i{display:block;height:100%;background:var(--ki)}
 @media (max-height:700px){.ring{width:196px;height:196px}.ring-in .num{font-size:46px}.keys button{height:46px}.bedrag{font-size:44px;margin:8px 0 4px;min-height:48px}}
@@ -143,4 +146,3 @@ button.row:active,.cat:active{opacity:.75}
 .jaar-nav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 12px}.jaar-nav b{font-size:20px}.jaar-nav button{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:var(--vlak-2)}.jaar-nav button:disabled{opacity:.35}
 .trend.jaar{gap:4px}.trend.jaar>div{height:112px}
 .leen-top{margin-top:6px}.leen-top .groot-num{font-size:34px}
-@media (max-width:380px){.nav .tab{font-size:14px}}
