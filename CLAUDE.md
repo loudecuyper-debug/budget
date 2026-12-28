@@ -28,13 +28,15 @@ Rekenwerk hoort in `logic.js`, niet in een scherm.
 - `tx.kind`: `out`, `refund`, `in`, `deposit`, `save`, `move`, `loan`. `cents` is altijd positief; `kind` (bij leningen `flow`) bepaalt de richting.
 
 ## Rekenregels
-- Vrij = inkomen - vaste kosten - storting - sparen. De rest van de maand wordt per dag over de weken verdeeld.
+- Vrij = inkomen - vaste kosten - storting - sparen - deel voor jaarkosten. De rest van de maand wordt per dag over de weken verdeeld.
 - Weken lopen van maandag tot zondag binnen de maand; een stuk van 1 of 2 dagen hoort bij de week ernaast.
 - Elke maand begint opnieuw: overschot en tekort gaan niet mee.
 - Een transactie met `planId` hoort bij het plan en telt niet als gewone uitgave, ook niet in het jaaroverzicht.
 - Planregels hebben `versions` met `from` en eventueel `to`. Vroegere maanden mogen nooit veranderen. `setVersion` behoudt een bestaande `to`, tenzij je zelf `to` meegeeft.
 - Een schatting (`est`) telt mee tot `closed[maand]` waar is.
 - Saldo = laatste ijkpunt (`checks`) + alles erna. Vaste bedragen gaan vanzelf af op hun dag, schattingen niet. `noBal` telt niet mee in het saldo. Een rekening zonder ijkpunt telt vanaf 0.
+- Jaarkosten (`S.yearly`, optioneel): `yearlyAt` loopt alle maanden af en geeft per maand het deel dat opzij gaat. Een betaling heeft `yearId`, komt uit het potje en telt niet als gewone uitgave. `closed[maand]` rondt een keer af; het verschil komt in die maand terecht.
+- Spaardoel met `by` (maand): `goalNeed` rekent het maandbedrag uit bij bewaren.
 - Lenen is geen uitgave en laat het weekbedrag ongemoeid.
 
 ## Tests

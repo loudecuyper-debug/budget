@@ -88,6 +88,18 @@ test('in de app: geld verplaatsen naar Cash laat het vermogen gelijk', async () 
   assert.strictEqual(L.netWorth(a.state(), today), 100000);
 });
 
+test('in de app: jaarkost toevoegen en betalen laat het weekbedrag gelijk', async () => {
+  const S = state({ plan: [plan('income', 100000)], lastBackup: today, since: today });
+  S.yearly = [{ id: 'y', name: 'Verzekering', versions: [{ from: month, cents: 12000, due: today, repeat: true }] }];
+  const a = await boot(S), before = L.weekStatus(S, today).left;
+  assert.match(a.text(), /Verzekering: is de/);
+  await a.click('Klopt');
+  assert.strictEqual(a.state().tx[0].yearId, 'y');
+  assert.strictEqual(L.weekStatus(a.state(), today).left, before);
+  await a.click('Plan'); await a.click('Verzekering');
+  assert.match(a.text(), /Staat opzij/);
+});
+
 test('in de app: jaaroverzicht toont een losse terugbetaling', async () => {
   const S = state({ lastBackup: today });
   S.tx = [tx('out', 10000, today, { catId: S.cats[0].id }), tx('refund', 4000, today)];

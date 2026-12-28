@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { App } from './context.js';
 import { CatIcon, Icon, Row, Sheet, dayName, eur, monthName } from './parts.js';
 import { AddSheet, CatchUpSheet } from './add.js';
-import { AccountSheet, CatEditSheet, GoalSheet, LoanSheet, LoanView, MoveSheet, PlanSheet, PlanView } from './plan.js';
+import { AccountSheet, CatEditSheet, GoalSheet, LoanSheet, LoanView, MoveSheet, PlanSheet, PlanView, YearlySheet } from './plan.js';
 import { BackupSheet, BeginSheet, MigrateSheet, RestoreSheet, Welcome } from './start.js';
 
 // ---------- Nu ----------
@@ -34,6 +34,17 @@ function Prompt() {
         const p = s.plan.find((x) => x.id === wage.id); p.closed = { ...p.closed, [month]: true };
       }, 'Loon bewaard')}>Klopt</button>
       <button onClick=${() => open('add', { kind: 'in', planId: wage.id, date })}>Ander bedrag</button>${later('loon-' + wage.id)}</div></div>`;
+  }
+  const bill = (S.yearly || []).map((y) => ({ y, s: L.yearlyAt(S, y, month) })).find(({ y, s }) => s.started && !s.ended && s.due <= today && !hidden('jaar-' + y.id));
+  if (bill) {
+    const { y, s } = bill, shut = (x) => { const z = x.yearly.find((q) => q.id === y.id); return (m) => { z.closed = { ...z.closed, [m]: true }; }; };
+    return s.paid > 0 ? html`<div class="prompt"><b>${y.name}: is alles betaald?</b>Er staat nog ${eur(s.pot)} opzij.<div class="prompt-btns">
+      <button class="vol" onClick=${() => act((x) => shut(x)(month), 'Afgerond')}>Ja, rond af</button><button onClick=${() => open('add', { yearId: y.id })}>Nog iets noteren</button>${later('jaar-' + y.id)}</div></div>`
+      : html`<div class="prompt"><b>${y.name}: is de ${eur(s.cents)} betaald?</b>Het staat al opzij, je weekbedrag verandert niet.<div class="prompt-btns">
+      <button class="vol" onClick=${() => act((x) => {
+        x.tx.push({ id: L.uid(), kind: 'out', cents: s.cents, date: s.due, created: new Date().toISOString(), acc: x.defaultAcc, yearId: y.id });
+        shut(x)(L.monthOf(s.due));
+      }, 'Betaling bewaard')}>Klopt</button><button onClick=${() => open('add', { yearId: y.id })}>Ander bedrag</button>${later('jaar-' + y.id)}</div></div>`;
   }
   const missed = L.missedDays(S, today);
   if (missed && !hidden('bij')) return html`<div class="prompt"><b>Iets bij te werken?</b>De laatste notitie is van ${missed.count} dagen geleden.<div class="prompt-btns"><button class="vol" onClick=${() => open('catchup', {})}>Bijwerken</button>${later('bij')}</div></div>`;
@@ -76,14 +87,14 @@ function CalcSheet() {
   const { S, today, close } = useContext(App);
   const w = L.weekStatus(S, today), p = w.plan, line = (a, b, cls = '') => html`<div class=${'som ' + cls}><span>${a}</span><b>${b}</b></div>`;
   return html`<${Sheet} title="Zo is het berekend" onClose=${close}>
-    <div class="blok">${line(p.estimated ? 'Inkomen, deels geschat' : 'Inkomen', eur(p.income))}${line('Vaste kosten', eur(-p.cost))}${line('Gemeenschappelijke rekening', eur(-p.deposit))}${line('Sparen', eur(-p.saving))}${line(`Vrij in ${monthName(w.month)}`, eur(p.free), 'lijn')}</div>
+    <div class="blok">${line(p.estimated ? 'Inkomen, deels geschat' : 'Inkomen', eur(p.income))}${line('Vaste kosten', eur(-p.cost))}${line('Gemeenschappelijke rekening', eur(-p.deposit))}${line('Sparen', eur(-p.saving))}${p.yearly !== 0 && line(p.yearly > 0 ? 'Opzij voor jaarkosten' : 'Vrijgekomen van jaarkosten', eur(-p.yearly))}${line(`Vrij in ${monthName(w.month)}`, eur(p.free), 'lijn')}</div>
     <div class="blok">${w.before !== 0 && line('Eerder deze maand uitgegeven', eur(-w.before))}${w.spread !== 0 && line('Uitgesmeerde uitgaven', eur(-w.spread))}${line(`Over voor ${w.remaining} dagen`, eur(w.pool), w.before || w.spread ? 'lijn' : '')}${line(`Deze week, ${w.length} dagen`, eur(w.budget))}</div>
     <div class="blok">${line('Deze week uitgegeven', eur(-w.spent))}${line('Nog vrij', eur(w.left), 'lijn groot')}</div>
   <//>`;
 }
 function SoonSheet() {
   const { S, today, open, close } = useContext(App);
-  return html`<${Sheet} title=${`Komt nog in ${monthName(L.monthOf(today))}`} onClose=${close}><div class="lijst">${L.upcoming(S, today).map((x) => html`<${Row} key=${x.id} title=${x.name} sub=${dayName(x.date)} value=${eur(x.cents)} onClick=${() => open('plan', { id: x.id })} />`)}</div>
+  return html`<${Sheet} title=${`Komt nog in ${monthName(L.monthOf(today))}`} onClose=${close}><div class="lijst">${L.upcoming(S, today).map((x) => html`<${Row} key=${x.id} title=${x.name} sub=${dayName(x.date)} value=${eur(x.cents)} onClick=${() => open(x.yearId ? 'yearly' : 'plan', { id: x.id })} />`)}</div>
     <p class="uitleg">Deze kosten zijn al van je weekbedrag afgetrokken.</p><//>`;
 }
 
@@ -91,14 +102,14 @@ function SoonSheet() {
 function TxRow({ t }) {
   const { S, open } = useContext(App);
   const cat = S.cats.find((c) => c.id === t.catId), acc = (id) => (S.accounts.find((a) => a.id === id) || {}).name;
-  const plan = S.plan.find((x) => x.id === t.planId), goal = S.goals.find((g) => g.id === t.goalId), loan = (S.loans || []).find((l) => l.id === t.loanId);
+  const plan = S.plan.find((x) => x.id === t.planId), goal = S.goals.find((g) => g.id === t.goalId), loan = (S.loans || []).find((l) => l.id === t.loanId), year = (S.yearly || []).find((y) => y.id === t.yearId);
   const info = {
-    out: [cat ? cat.name : t.planId ? 'Vaste kost' : 'Zonder categorie', cat],
+    out: [year ? year.name : t.yearId ? 'Jaarkost' : cat ? cat.name : t.planId ? 'Vaste kost' : 'Zonder categorie', cat],
     refund: ['Terugbetaling', cat], in: [plan ? plan.name : 'Ontvangen', { icon: 'in' }], deposit: ['Gemeenschappelijke rekening', { icon: 'samen' }],
     save: [goal ? goal.name : 'Sparen', { icon: 'spaar' }], move: [`${acc(t.acc)} naar ${acc(t.toAcc)}`, { icon: 'wissel' }],
     loan: [loan ? loan.name : 'Lening', { icon: 'wissel' }],
   }[t.kind];
-  const extra = [t.note ? info[0] : t.kind === 'refund' && cat ? cat.name : t.kind === 'save' ? 'Gespaard' : t.kind === 'move' ? 'Verplaatst' : t.kind === 'deposit' ? 'Storting' : t.kind === 'loan' ? L.loanLabel(loan, t) : null, t.planId && t.kind === 'out' && cat ? 'Vaste kost' : null, t.spread ? 'Uitgesmeerd' : null].filter(Boolean).join(' · ');
+  const extra = [t.note ? info[0] : t.kind === 'refund' && cat ? cat.name : t.kind === 'save' ? 'Gespaard' : t.kind === 'move' ? 'Verplaatst' : t.kind === 'deposit' ? 'Storting' : t.kind === 'loan' ? L.loanLabel(loan, t) : null, t.planId && t.kind === 'out' && cat ? 'Vaste kost' : null, t.yearId ? 'Jaarkost' : null, t.spread ? 'Uitgesmeerd' : null].filter(Boolean).join(' · ');
   return html`<${Row} title=${t.note || info[0]} sub=${extra} value=${(t.kind === 'in' || t.kind === 'refund' || (t.kind === 'loan' && t.flow === 'in') ? '+ ' : '') + eur(t.cents)} icon=${html`<${CatIcon} cat=${info[1]} size=${20} />`} color=${cat ? cat.color : 'steen'}
     onClick=${() => (t.kind === 'loan' ? open('loan', { id: t.loanId }) : open(t.kind === 'move' ? 'move' : 'add', { tx: t }))} />`;
 }
@@ -118,7 +129,7 @@ function SpendView() {
   const until = back === 0 ? L.dayOf(today) : 31;
   const total = L.spentUntil(S, month), before = L.spentUntil(S, prev, until), diff = L.spentUntil(S, month, until) - before;
   const search = q.trim().toLowerCase();
-  const text = (t) => [t.note, (S.cats.find((c) => c.id === t.catId) || {}).name, (S.goals.find((g) => g.id === t.goalId) || {}).name, (S.plan.find((x) => x.id === t.planId) || {}).name, ((S.loans || []).find((l) => l.id === t.loanId) || {}).name, { refund: 'terugbetaling', in: 'ontvangen', deposit: 'storting gemeenschappelijke rekening', save: 'sparen gespaard', loan: 'geleend uitgeleend terugbetaald' }[t.kind]].join(' ').toLowerCase();
+  const text = (t) => [t.note, (S.cats.find((c) => c.id === t.catId) || {}).name, (S.goals.find((g) => g.id === t.goalId) || {}).name, (S.plan.find((x) => x.id === t.planId) || {}).name, ((S.yearly || []).find((y) => y.id === t.yearId) || {}).name, ((S.loans || []).find((l) => l.id === t.loanId) || {}).name, { refund: 'terugbetaling', in: 'ontvangen', deposit: 'storting gemeenschappelijke rekening', save: 'sparen gespaard', loan: 'geleend uitgeleend terugbetaald' }[t.kind]].join(' ').toLowerCase();
   const found = search ? S.tx.filter((t) => text(t).includes(search)) : L.txIn(S, month);
   const list = search ? [...found].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 150) : found;
   return html`<header class="top"><div class="maand"><button aria-label="Vorige maand" onClick=${() => setBack(back + 1)}><${Icon} name="terug" /></button><h1>${monthName(month, month.slice(0, 4) !== now.slice(0, 4))}</h1><button aria-label="Volgende maand" disabled=${back === 0} onClick=${() => setBack(back - 1)}><${Icon} name="verder" /></button></div>
@@ -166,7 +177,7 @@ function YearSheet({ year: start }) {
 }
 
 // ---------- geheel ----------
-const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, year: YearSheet, plan: PlanSheet, goal: GoalSheet, catEdit: CatEditSheet, loan: LoanSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
+const SHEETS = { add: AddSheet, catchup: CatchUpSheet, calc: CalcSheet, soon: SoonSheet, cat: CatSheet, year: YearSheet, plan: PlanSheet, goal: GoalSheet, yearly: YearlySheet, catEdit: CatEditSheet, loan: LoanSheet, account: AccountSheet, move: MoveSheet, backup: BackupSheet, begin: BeginSheet, migrate: MigrateSheet, restore: RestoreSheet };
 const TABS = [['nu', 'Nu', NowView, 'ring'], ['uit', 'Uitgaven', SpendView, 'lijst'], ['leen', 'Geleend', LoanView, 'wissel'], ['plan', 'Plan', PlanView, 'plan']];
 
 function Root() {

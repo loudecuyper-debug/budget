@@ -137,6 +137,84 @@ test('import: notitie in de toekomst telt een keer, als eenmalige kost', () => {
   assert.deepStrictEqual(['2026-12', '2027-01', '2027-02'].map((m) => L.monthPlan(S, m).cost), [0, 6000, 0]);
 });
 
+// ---------- jaarkosten ----------
+const yearly = (o = {}) => ({ id: 'y', name: 'Verzekering', versions: [{ from: '2027-01', cents: 48000, due: '2027-06-15', repeat: true }], ...o });
+const charges = (S, months) => months.map((m) => L.monthPlan(S, m).yearly);
+
+test('jaarkost: elke maand een gelijk deel, en na betaling begint het volgende jaar', () => {
+  const S = state({ yearly: [yearly({ closed: { '2027-06': true } })], tx: [tx('out', 48000, '2027-06-15', { yearId: 'y' })] });
+  assert.strictEqual(L.problem(S), null);
+  assert.deepStrictEqual(charges(S, ['2026-12', '2027-01', '2027-05', '2027-06', '2027-07', '2028-06']), [0, 8000, 8000, 8000, 4000, 4000]);
+  assert.strictEqual(L.yearlyAt(S, S.yearly[0], '2027-07').due, '2028-06-15');
+  assert.strictEqual(L.spentUntil(S, '2027-06'), 0, 'betalen is geen gewone uitgave');
+  assert.strictEqual(L.monthPlan(S, '2027-01').free, -8000);
+});
+
+test('jaarkost: som van de delen is altijd precies het bedrag', () => {
+  for (let k = 0; k < 24; k++) for (const cents of [1, 1000, 9999, 48001]) {
+    const S = state({ yearly: [yearly({ versions: [{ from: '2027-01', cents, due: L.shiftMonth('2027-01', k) + '-10', repeat: false }] })] });
+    const list = charges(S, Array.from({ length: k + 3 }, (_, i) => L.shiftMonth('2027-01', i)));
+    assert.strictEqual(list.reduce((a, b) => a + b, 0), cents);
+    assert.ok(list.every((c) => c >= 0));
+  }
+});
+
+test('jaarkost: duurder, goedkoper of vroeger betaald komt in die maand terecht', () => {
+  const S = state({ yearly: [yearly({ closed: { '2027-06': true } })], tx: [tx('out', 50000, '2027-06-15', { yearId: 'y' })] });
+  assert.strictEqual(charges(S, ['2027-06'])[0], 10000, '20 euro duurder');
+  S.tx[0].cents = 30000;
+  assert.strictEqual(charges(S, ['2027-06'])[0], -10000, 'wat te veel opzij stond komt vrij');
+  const T = state({ yearly: [yearly({ closed: { '2027-03': true } })], tx: [tx('out', 48000, '2027-03-10', { yearId: 'y' })] });
+  assert.deepStrictEqual(charges(T, ['2027-02', '2027-03', '2027-04']), [8000, 32000, 3200]);
+  assert.strictEqual(L.yearlyAt(T, T.yearly[0], '2027-04').due, '2028-06-15');
+});
+
+test('jaarkost: meerdere kleine betalingen blijven in het potje tot het afgerond is', () => {
+  const S = state({ yearly: [yearly()], tx: [tx('out', 2000, '2027-05-01', { yearId: 'y' }), tx('out', 3000, '2027-06-02', { yearId: 'y' })] });
+  assert.deepStrictEqual(charges(S, ['2027-05', '2027-06', '2027-07']), [8000, 8000, 0]);
+  assert.strictEqual(L.yearlyAt(S, S.yearly[0], '2027-06').pot, 43000);
+  S.yearly[0].closed = { '2027-07': true };
+  assert.deepStrictEqual(charges(S, ['2027-06', '2027-07', '2027-08']), [8000, -43000, 4364]);
+});
+
+test('jaarkost: aanpassen verandert vroegere maanden niet', () => {
+  const S = state({ yearly: [yearly()] });
+  S.yearly[0].versions.push({ from: '2027-04', cents: 60000, due: '2027-06-15', repeat: true });
+  assert.deepStrictEqual(charges(S, ['2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06']), [8000, 8000, 8000, 12000, 12000, 12000]);
+});
+
+test('jaarkost: stoppen maakt het potje vrij, een betaling verwijderen zet het terug open', () => {
+  const S = state({ yearly: [yearly()] });
+  L.stopYearly(S, S.yearly[0], '2027-03');
+  assert.deepStrictEqual(charges(S, ['2027-02', '2027-03', '2027-04', '2028-06']), [8000, -16000, 0, 0]);
+  assert.strictEqual(L.yearlyAt(S, S.yearly[0], '2027-04').ended, true);
+  const T = state({ yearly: [yearly({ closed: { '2027-06': true } })] }), t = tx('out', 48000, '2027-06-15', { yearId: 'y' });
+  L.reopen(T, t);
+  assert.ok(!T.yearly[0].closed['2027-06']);
+});
+
+test('jaarkost: staat bij "komt nog" in de maand zelf, tot ze betaald is', () => {
+  const S = state({ yearly: [yearly()] });
+  assert.strictEqual(L.upcoming(S, '2027-05-20').length, 0);
+  assert.deepStrictEqual(L.upcoming(S, '2027-06-10').map((x) => [x.yearId, x.cents, x.date]), [['y', 48000, '2027-06-15']]);
+  S.tx.push(tx('out', 48000, '2027-06-09', { yearId: 'y' })); S.yearly[0].closed = { '2027-06': true };
+  assert.strictEqual(L.upcoming(S, '2027-06-10').length, 0);
+});
+
+test('gegevens zonder jaarkosten blijven geldig, foute jaarkosten niet', () => {
+  assert.strictEqual(L.problem(state()), null);
+  assert.strictEqual(L.problem(state({ yearly: [yearly({ versions: [] })] })), 'fout in de jaarkosten');
+  assert.strictEqual(L.problem(state({ goals: [{ id: 'g', name: 'Reis', target: 100, by: 'juli' }] })), 'fout in een spaardoel');
+});
+
+test('spaardoel met einddatum: bedrag per maand volgt wat er al gespaard is', () => {
+  const S = state({ goals: [{ id: 'g', name: 'Reis', target: 90000, by: '2027-07' }] });
+  assert.strictEqual(L.goalNeed(S, 'g', 90000, '2027-07', '2027-02'), 15000);
+  S.tx.push(tx('save', 30000, '2027-01-10', { goalId: 'g' }), tx('save', 10000, '2027-02-10', { goalId: 'g' }));
+  assert.strictEqual(L.goalNeed(S, 'g', 90000, '2027-07', '2027-02'), 10000, 'deze maand hoort bij het plan van deze maand');
+  assert.strictEqual(L.goalNeed(S, 'g', 20000, '2027-07', '2027-02'), 0);
+});
+
 // ---------- eerder gevonden fouten ----------
 test('een stopgezette kost komt niet terug als je het bedrag van deze maand aanpast', () => {
   const huur = plan('cost', 60000);

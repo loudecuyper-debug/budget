@@ -113,10 +113,49 @@ export function reopen(S, t) {
     const hit = item.type === 'deposit' ? t.kind === 'deposit' : item.id === t.planId;
     if (hit && item.closed && item.closed[month] && !linkedTx(S, item, month).length) delete item.closed[month];
   }
+  const y = t.yearId && (S.yearly || []).find((x) => x.id === t.yearId);
+  if (y && y.closed && y.closed[month] && !txIn(S, month).some((x) => x.yearId === y.id)) delete y.closed[month];
+}
+
+// ---------- jaarkosten ----------
+// Een grote kost die elke maand een deel opzij krijgt. Loopt alle maanden af: `charge` gaat die maand van het vrije bedrag af,
+// `pot` staat opzij. Een betaling komt uit het potje; is de kost afgerond (`closed`), dan komt het verschil in die maand terecht.
+const firstMonth = (item) => item.versions.reduce((a, v) => (!a || v.from < a ? v.from : a), null);
+const monthsTo = (from, to) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+export function yearlyAt(S, item, month) {
+  const paidIn = {}, first = firstMonth(item), sorted = [...item.versions].sort((a, b) => (a.from < b.from ? -1 : 1));
+  for (const t of S.tx) if (t.yearId === item.id && t.kind === 'out') paidIn[monthOf(t.date)] = (paidIn[monthOf(t.date)] || 0) + t.cents;
+  if (month < first) return { ...sorted[0], charge: paidIn[month] || 0, pot: 0, paid: 0, started: false, ended: false, closed: false };
+  let cur = null, funded = 0, paid = 0, ended = false, out = null;
+  for (let m = first; m <= month; m = shiftMonth(m, 1)) {
+    const v = item.versions.find((x) => x.from === m);
+    if (v) { cur = { ...v }; ended = false; }
+    const now = paidIn[m] || 0;
+    if (ended) { out = { ...cur, charge: now, pot: 0, paid: 0, started: true, ended, closed: false }; continue; }
+    paid += now;
+    const closed = !!(item.closed && item.closed[m]), missing = Math.max(cur.cents, paid) - funded;
+    const share = missing < 0 ? missing : Math.ceil(missing / Math.max(1, monthsTo(m, monthOf(cur.due)) + 1));
+    const charge = closed ? paid - funded : Math.max(paid - funded, share);
+    funded += charge;
+    if (closed) {
+      if (cur.repeat) do cur.due = onDay(shiftMonth(monthOf(cur.due), 12), dayOf(cur.due)); while (monthOf(cur.due) <= m);
+      else ended = true;
+      funded = paid = 0;
+    }
+    out = { ...cur, charge, pot: funded - paid, paid, started: true, ended, closed };
+  }
+  return out;
+}
+// Stopt in `month`: wat opzij stond komt die maand vrij, vroegere maanden blijven staan.
+export function stopYearly(S, item, month) {
+  const { cents, due } = yearlyAt(S, item, month);
+  if (firstMonth(item) >= month && !S.tx.some((t) => t.yearId === item.id)) { S.yearly = S.yearly.filter((x) => x.id !== item.id); return; }
+  item.versions = item.versions.filter((v) => v.from < month).concat([{ from: month, cents, due, repeat: false }]);
+  item.closed = { ...item.closed, [month]: true };
 }
 
 export function monthPlan(S, month) {
-  const r = { income: 0, cost: 0, deposit: 0, saving: 0 };
+  const r = { income: 0, cost: 0, deposit: 0, saving: 0, yearly: 0 };
   for (const item of S.plan) r[item.type] += planAmount(S, item, month);
   const ids = new Set(S.plan.map((x) => x.id));
   const savingGoals = new Set(S.plan.filter((x) => x.type === 'saving').map((x) => x.goalId));
@@ -126,13 +165,14 @@ export function monthPlan(S, month) {
     if (t.kind === 'deposit' && !hasDeposit) r.deposit += t.cents;
     if (t.kind === 'save' && !savingGoals.has(t.goalId)) r.saving += t.cents;
   }
-  r.free = r.income - r.cost - r.deposit - r.saving;
+  for (const y of S.yearly || []) r.yearly += yearlyAt(S, y, month).charge;
+  r.free = r.income - r.cost - r.deposit - r.saving - r.yearly;
   r.estimated = S.plan.some((x) => x.type === 'income' && isOpenEstimate(S, x, month));
   return r;
 }
 
-// Gewone uitgave: positief, terugbetaling negatief. Vaste kosten (planId) horen bij het plan.
-export const spendOf = (t) => (t.kind === 'out' && !t.planId ? t.cents : t.kind === 'refund' ? -t.cents : 0);
+// Gewone uitgave: positief, terugbetaling negatief. Vaste kosten (planId) en jaarkosten (yearId) horen bij het plan.
+export const spendOf = (t) => (t.kind === 'out' && !t.planId && !t.yearId ? t.cents : t.kind === 'refund' ? -t.cents : 0);
 
 export function weekStatus(S, today) {
   const month = monthOf(today), day = dayOf(today), n = daysIn(month);
@@ -161,6 +201,9 @@ export function upcoming(S, today) {
   const month = monthOf(today);
   return S.plan.filter((x) => x.type === 'cost' && !linkedTx(S, x, month).length && plannedAmount(x, month) > 0)
     .map((x) => ({ id: x.id, name: x.name, cents: plannedAmount(x, month), date: onDay(month, versionAt(x, month).day) }))
+    .concat((S.yearly || []).map((y) => ({ y, s: yearlyAt(S, y, month) }))
+      .filter(({ s }) => s.started && !s.ended && monthOf(s.due) === month && s.pot > 0)
+      .map(({ y, s }) => ({ id: y.id, yearId: y.id, name: y.name, cents: s.pot, date: s.due })))
     .filter((x) => x.date > today).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
@@ -248,10 +291,15 @@ export function loanTotals(S) {
 }
 export const netWorth = (S, today) => { const l = loanTotals(S); return S.accounts.filter((a) => !a.archived).reduce((s, a) => s + balance(S, a.id, today), 0) + l.get - l.owe; };
 export const goalSaved = (S, id) => total(S.tx.filter((t) => t.kind === 'save' && t.goalId === id));
+// Wat je per maand opzij moet zetten om het doel in `by` te halen, deze maand inbegrepen.
+export function goalNeed(S, id, target, by, month) {
+  const before = total(S.tx.filter((t) => t.kind === 'save' && t.goalId === id && monthOf(t.date) < month));
+  return Math.max(0, Math.ceil((target - before) / Math.max(1, monthsTo(month, by) + 1)));
+}
 
 // ---------- bijwerken na een pauze ----------
 export function missedDays(S, today) {
-  const dates = S.tx.filter((t) => (t.kind === 'out' || t.kind === 'refund') && !t.planId && t.date <= today).map((t) => t.date);
+  const dates = S.tx.filter((t) => (t.kind === 'out' || t.kind === 'refund') && !t.planId && !t.yearId && t.date <= today).map((t) => t.date);
   const first = S.since || null;
   let last = dates.length ? dates.reduce((a, b) => (b > a ? b : a)) : first;
   if (!last) return null;
@@ -280,7 +328,7 @@ export function spreadCatchUp(cents, from, to, base) {
 export function commonNotes(S, kind, max = 5) {
   const seen = new Map();
   for (const t of S.tx) {
-    if (t.kind !== kind || !t.note || t.planId || t.note === 'Bijgewerkt') continue;
+    if (t.kind !== kind || !t.note || t.planId || t.yearId || t.note === 'Bijgewerkt') continue;
     const e = seen.get(t.note) || { note: t.note, n: 0, last: '' };
     e.n++;
     if (t.date >= e.last) { e.last = t.date; e.catId = t.catId; }
@@ -321,6 +369,15 @@ export function problem(S) {
     const ids = new Set();
     for (const l of S.loans) { if (!l || typeof l.id !== 'string' || ids.has(l.id) || !['lent', 'borrowed'].includes(l.dir)) return 'fout in leningen'; ids.add(l.id); }
   }
+  if (S.yearly != null) {
+    if (!Array.isArray(S.yearly)) return 'fout in de jaarkosten';
+    const ids = new Set();
+    for (const y of S.yearly) {
+      if (!y || typeof y.id !== 'string' || ids.has(y.id) || typeof y.name !== 'string' || !Array.isArray(y.versions) || !y.versions.length
+        || y.versions.some((v) => !v || !isMonth(v.from) || !isDate(v.due) || !int(v.cents) || v.cents <= 0)) return 'fout in de jaarkosten';
+      ids.add(y.id);
+    }
+  }
   if (!S.accounts.some((a) => a.id === S.defaultAcc && !a.archived)) return 'standaardrekening ontbreekt';
   if (!S.dismissed || typeof S.dismissed !== 'object') return 'instellingen ontbreken';
   for (const t of S.tx) {
@@ -333,7 +390,7 @@ export function problem(S) {
     if (Object.values(x.ex || {}).some((c) => c !== null && !int(c))) return 'fout in het plan';
   }
   for (const c of S.cats) if (typeof c.name !== 'string' || (c.limits || []).some((l) => !isMonth(l.from) || (l.cents !== null && !int(l.cents)))) return 'fout in een categorie';
-  for (const g of S.goals) if (typeof g.name !== 'string' || !int(g.target)) return 'fout in een spaardoel';
+  for (const g of S.goals) if (typeof g.name !== 'string' || !int(g.target) || (g.by != null && !isMonth(g.by))) return 'fout in een spaardoel';
   for (const a of S.accounts) if (typeof a.name !== 'string' || !Array.isArray(a.checks) || a.checks.some((c) => !int(c.cents) || !isDate(c.date) || typeof c.at !== 'string')) return 'fout in een rekening';
   return null;
 }

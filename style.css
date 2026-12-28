@@ -134,6 +134,7 @@ button.row:active,.cat:active{opacity:.75}
 .kleuren button{height:44px;border-radius:15px;background:var(--k);color:var(--ki);display:grid;place-items:center;border:2.5px solid transparent}.kleuren button[aria-pressed=true]{border-color:var(--ki)}
 .icoontjes button{background:var(--vlak);color:var(--ink)}.icoontjes button[aria-pressed=true]{background:var(--k);color:var(--ki)}
 .row.totaal{background:var(--vlak-2);border-top:0}.row.totaal b{font-weight:600}.row.totaal .row-val{font-weight:700;font-size:17px}
+.pil{background:var(--vlak-2);border-radius:99px;padding:3px 11px;color:var(--acc)}
 .voort{height:8px;border-radius:9px;background:var(--vlak-2);margin-top:7px;overflow:hidden}.voort i{display:block;height:100%;background:var(--acc);border-radius:9px}
 .bar-limiet{height:12px;border-radius:9px;background:var(--vlak-2);overflow:hidden;margin:10px 0}.bar-limiet i{display:block;height:100%;background:var(--ki)}
 @media (max-height:700px){.ring{width:196px;height:196px}.ring-in .num{font-size:46px}.keys button{height:46px}.bedrag{font-size:44px;margin:8px 0 4px;min-height:48px}}
