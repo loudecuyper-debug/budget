@@ -13,6 +13,8 @@
 .c-klei{--k:#F3D3C6;--ki:#86381D}.c-olijf{--k:#E2E6BC;--ki:#555E15}.c-roze{--k:#F2D5E4;--ki:#843160}.c-steen{--k:#E3DFD2;--ki:#4F5A54}
 [data-theme=dark] .c-groen{--k:#31533F;--ki:#BFE3CB}[data-theme=dark] .c-oker{--k:#5C4821;--ki:#F6DCA4}[data-theme=dark] .c-paars{--k:#474066;--ki:#DBD5F5}[data-theme=dark] .c-blauw{--k:#2C4E5F;--ki:#C9E2EF}
 [data-theme=dark] .c-klei{--k:#63402F;--ki:#F5D0C0}[data-theme=dark] .c-olijf{--k:#4A4F25;--ki:#E2E8B4}[data-theme=dark] .c-roze{--k:#5B3A4B;--ki:#F3D2E3}[data-theme=dark] .c-steen{--k:#48514D;--ki:#DDE2DC}
+/* Vollere tinten voor de verdeling, in licht en donker dezelfde. */
+.c-groen{--kb:#74B58A}.c-oker{--kb:#E5B04A}.c-paars{--kb:#A195DE}.c-blauw{--kb:#72AECD}.c-klei{--kb:#DE9071}.c-olijf{--kb:#B0B755}.c-roze{--kb:#D68DB3}.c-steen{--kb:#A9AC9E}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--top);-webkit-text-size-adjust:100%}
 html.locked,html.locked body{overflow:hidden}
@@ -55,6 +57,8 @@ small{font-size:13px;color:var(--mut);font-weight:400}
 .kop{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:28px;margin:0 4px 10px}.kop .link{margin:-8px -6px}
 .kop:not(:first-child){margin-top:26px}
 
+.verdeling{display:flex;gap:3px;height:34px;border-radius:13px;overflow:hidden;margin-bottom:12px}
+.verdeling i{flex:0 1 0;min-width:4px;display:grid;place-items:center;background:var(--kb);color:#1F2E27;font-style:normal;transition:flex-grow .5s cubic-bezier(.2,.8,.2,1)}
 .cat{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 16px 8px 14px;border-radius:18px;background:var(--vlak);margin-bottom:8px;overflow:hidden}
 .cat>i{position:absolute;inset:0 auto 0 0;background:var(--k);transition:width .5s cubic-bezier(.2,.8,.2,1)}
 .cat>*:not(i){position:relative}

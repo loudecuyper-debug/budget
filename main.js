@@ -59,6 +59,8 @@ function NowView() {
   const days = Array.from({ length: w.length }, (_, i) => w.week.start + i);
   const rows = L.categoryTotals(S, w.month), soon = L.upcoming(S, today);
   const most = Math.max(1, ...rows.map((r) => r.spent));
+  // Voor de balk: enkel wat echt geld kostte. Met een categorie zegt een balk niets.
+  const parts = rows.filter((r) => r.spent > 0), sum = parts.reduce((s, r) => s + r.spent, 0);
   const note = w.short > 0 ? `In ${name} is er ${eur(w.short)} meer gepland en uitgegeven dan er binnenkomt.`
     : w.over > 0 ? `De ${eur(w.over)} extra is verdeeld over de rest van de maand.`
       : `tot en met ${dayName(end)}${w.plan.estimated ? ', met geschat loon' : ''}`;
@@ -73,6 +75,7 @@ function NowView() {
     <main class="panel">
       <${Prompt} />
       <div class="kop"><h2>Waar het naartoe ging</h2><small>in ${name}</small></div>
+      ${parts.length > 1 && html`<div class="verdeling" aria-hidden="true">${parts.map((r) => html`<i key=${r.cat ? r.cat.id : 'geen'} class=${'c-' + (r.cat ? r.cat.color : 'steen')} style=${`flex-grow:${r.spent / sum}`}>${r.spent / sum >= .12 && html`<${CatIcon} cat=${r.cat} size=${18} />`}</i>`)}</div>`}
       ${rows.length ? rows.map((r) => {
         const base = r.limit != null ? Math.max(r.limit, 1) : most, rest = r.limit == null ? 0 : r.limit - r.spent;
         const width = Math.max(0, Math.min(100, r.spent / base * 100));
